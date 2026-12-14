@@ -12,7 +12,7 @@ const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
 const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric'};
 const TYPEBOOST = {'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
+const ATK_ABILITIES = ['Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
 const SOURCES = [['L','Level-up'],['T','TM'],['E','Egg move'],['R','Rare egg move']];
 const TIERS = ['Common','Great','Ultra'];
 
@@ -30,8 +30,8 @@ const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); 
 let sel = null;
 
 function mkMove(i, src) {
-  const [name, ti, cat, power, acc, hits, fl, recoil] = MOVES[i];
-  return {key: 'm' + i, i, name, type: T[ti], cat, power, acc, hits, fl, recoil: recoil || 0, src};
+  const [name, ti, cat, power, acc, hits, fl, recoil, sc, mch] = MOVES[i];
+  return {key: 'm' + i, i, name, type: T[ti], cat, power, acc, hits, fl, recoil: recoil || 0, sc: sc || [], mch: mch ?? -1, src};
 }
 function srcLabel(m) {
   const s = m.src || '';
@@ -49,8 +49,7 @@ function drawbacks(m) {
   const fl = m.fl, out = [];
   if (m.recoil) out.push(fl.includes('h') ? `costs ${Math.round(m.recoil * 100)}% of max HP` : `${Math.round(m.recoil * 100)}% recoil`);
   if (fl.includes('Z')) out.push('locks in, then confuses');
-  if (fl.includes('o')) out.push(`${fl.includes('g') ? '−2' : '−1'} ${m.cat === 0 ? 'Attack' : 'Sp. Atk'}`);
-  if (fl.includes('y')) out.push('lowers own defenses or speed');
+  out.push(...(m.fx || []));
   if (fl.includes('K')) out.push('crashes on miss');
   if (fl.includes('C')) out.push('charges');
   if (fl.includes('R')) out.push('recharges');
@@ -76,17 +75,45 @@ function hitFactor(mv, p, skillLink) {
 
 // Value lost to a move's drawbacks: your HP and stats count for a bit more than the
 // damage they buy, since a run only heals you between some battles.
-function drawbackFactor(mv, A) {
+const STAT_NAME = {a: 'Attack', s: 'Sp. Atk', d: 'Defense', f: 'Sp. Def', e: 'Speed'};
+const stageMult = s => s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+
+// Stat changes, valued as if half of a move's worth lies in the hits that follow it: a change to the
+// stat it attacks with (or to the target's matching defense) counts half its effect on that stat, so
+// +1 is x1.25 and -2 is x0.75. The user's own defenses and speed count 5% a stage, at most 10%.
+function statEffects(mv, C) {
+  let x = 1, other = 0;
+  const notes = [];
+  const atkStat = mv.fl.includes('D') ? 'd' : mv.fl.includes('X') ? (C.at >= C.sa ? 'a' : 's') : mv.cat === 0 ? 'a' : 's';
+  const defStat = mv.cat === 0 ? 'd' : 'f';
+  for (const [stats, stages, self, chance] of mv.sc || []) {
+    let c = chance / 100;
+    if (mv.mch > 0 && C.A.has('Sheer Force')) continue;
+    if (mv.mch > 0 && C.A.has('Serene Grace')) c = Math.min(1, c * 2);
+    let st = stages;
+    if (self && C.A.has('Contrary')) st = -st;
+    if (self && C.A.has('Simple')) st *= 2;
+    st = Math.max(-6, Math.min(6, st));
+    notes.push(`${c < 1 ? Math.round(c * 100) + '% ' : ''}${st > 0 ? '+' : '−'}${Math.abs(st)} ${self ? '' : 'target '}${[...stats].map(k => STAT_NAME[k]).join('/')}`);
+    for (const k of stats) {
+      if (self && k === atkStat) x *= 1 + 0.5 * c * (stageMult(st) - 1);
+      else if (!self && k === defStat) x *= 1 + 0.5 * c * (stageMult(-st) - 1);
+      else if (self && 'dfe'.includes(k)) other += st * c;
+    }
+  }
+  return {x: x * (1 + 0.05 * Math.max(-2, Math.min(2, other))), notes};
+}
+
+// Side effects as a multiplier on a move's value. Recoil and crashes cost more than the damage they
+// buy, since a run only heals you between some battles.
+function sideEffects(mv, C) {
+  const A = C.A, se = statEffects(mv, C);
   let x = mv.fl.includes('C') || mv.fl.includes('R') ? 0.5 : 1;
-  if (S.draw !== 'on') return x;
+  if (S.draw !== 'on') return {x, notes: se.notes};
   if (mv.recoil && !(A.has('Rock Head') && !mv.fl.includes('h')) && !A.has('Magic Guard')) x *= 1 - 1.2 * mv.recoil;
   if (mv.fl.includes('Z')) x *= A.has('Own Tempo') ? 0.8 : 0.6;
-  if (!A.has('Contrary')) {
-    if (mv.fl.includes('o')) x *= mv.fl.includes('g') ? 0.75 : 0.85;
-    if (mv.fl.includes('y')) x *= 0.9;
-  }
   if (mv.fl.includes('K') && !A.has('Magic Guard')) x *= 0.85;
-  return x;
+  return {x: x * se.x, notes: se.notes};
 }
 
 function ctx() {
@@ -114,7 +141,8 @@ function eff(mv, C) {
   acc = Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
   const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
-  return {...mv, type, stab, pacc: acc, k: mv.power / 80 * pm * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * drawbackFactor(mv, C.A)};
+  const se = sideEffects(mv, C);
+  return {...mv, type, stab, pacc: acc, fx: se.notes, k: mv.power / 80 * pm * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * se.x};
 }
 
 // Type-level multiplier against one target: effectiveness × STAB × both sides' abilities.

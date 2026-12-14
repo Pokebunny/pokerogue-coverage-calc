@@ -110,6 +110,7 @@ SKIP = {'FAKE_OUT', 'FIRST_IMPRESSION', 'DREAM_EATER', 'BELCH', 'LAST_RESORT', '
         'STEEL_ROLLER', 'SNORE', 'FOCUS_PUNCH', 'HIDDEN_POWER', 'NATURAL_GIFT', 'REVELATION_DANCE',
         'FRUSTRATION', 'SHELL_TRAP', 'FOUL_PLAY', 'BEAT_UP', 'FLING', 'PRESENT', 'BIDE', 'UPPER_HAND'}
 HITS = {'TWO': 2, 'THREE': 3, 'TEN': 10}
+STAT_CODE = {'ATK': 'a', 'SPATK': 's', 'DEF': 'd', 'SPDEF': 'f', 'SPD': 'e'}
 msrc = (SRC / 'data/moves/move.ts').read_text()
 starts = [m.start() for m in re.finditer(r'\n    new \w+\(', msrc)] + [len(msrc)]
 moves = {}
@@ -155,10 +156,20 @@ for a, b in zip(starts, starts[1:]):
         recoil = float(rc.group(2) or 0.25)
         if rc.group(1) == 'true':
             fl += 'h'
-    for stats, stages in re.findall(r'\.attr\(StatStageChangeAttr,\s*\[([^\]]*)\],\s*(-\d+),\s*true', chunk):
-        own = 'Stat.ATK' in stats and cat == 'PHYSICAL' or 'Stat.SPATK' in stats and cat == 'SPECIAL'
-        fl += ('o' + ('g' if stages == '-2' else '')) if own else 'y'
-    moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl, recoil]
+    # Stat changes: [stats, stages, on user (1) or target (0), chance %]. Accuracy/evasion are left out.
+    changes = []
+    for sm in re.finditer(r'\.attr\(StatStageChangeAttr,', chunk):
+        open_at = chunk.index('(', sm.start() + 1)
+        args = chunk[open_at + 1:match_close(chunk, open_at) - 1]
+        am = re.match(r'\s*StatStageChangeAttr,\s*\[([^\]]*)\],\s*(-?\d+)(?:,\s*(true|false))?(.*)', args, re.S)
+        if not am or 'condition' in am.group(4):
+            continue
+        stats = ''.join(STAT_CODE[x] for x in re.findall(r'Stat\.(\w+)', am.group(1)) if x in STAT_CODE)
+        ov = re.search(r'effectChanceOverride:\s*(\d+)', am.group(4))
+        c = int(ov.group(1)) if ov else chance
+        if stats:
+            changes.append([stats, int(am.group(2)), 1 if am.group(3) == 'true' else 0, 100 if c < 0 else c])
+    moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl, recoil, changes, chance]
 
 tier_names = ['Common', 'Great', 'Ultra']
 tm_tier = {k: tier_names.index(v.capitalize()) for k, v in
