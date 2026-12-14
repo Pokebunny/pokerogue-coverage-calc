@@ -458,11 +458,17 @@ function compute() {
   };
   const singles = cands.map((c, j) => ({j, c, ...score([j])}));
   // one row per type (its best move), plus moves with their own type rules
-  const best = new Map();
+  const best = new Map(), byGroup = new Map();
   for (const s of singles) {
     const key = s.c.cat === 2 || /[FAPST]/.test(s.c.fl) ? s.c.key : s.c.type;
     if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
+    if (!byGroup.has(key)) byGroup.set(key, []);
+    byGroup.get(key).push(s);
   }
+  // Runners-up of the same type that add at least 80% as much (on the log score), up to three,
+  // for rows that add at least 1%
+  const close = new Map([...best].map(([key, b]) => [b.c.key, b.g >= Math.log2(1.01)
+    ? byGroup.get(key).filter(s => s !== b && s.g >= 0.8 * b.g).sort((x, y) => y.g - x.g).slice(0, 3) : []]));
   // One non-damaging move per moveset at most: a second would take a coverage attack's slot.
   const stLeft = !base.some(m => m.cat === 2);
   const top = [...best.values()].filter(s => stLeft || s.c.cat !== 2).sort((a, b) => b.g - a.g || b.c.k - a.c.k);
@@ -476,7 +482,7 @@ function compute() {
   if (k > 0) rec(0, [], !stLeft);
   combos.sort((a, b) => b.g - a.g);
   const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
-  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, stLeft,
+  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, stLeft, close,
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
 }
 
@@ -523,6 +529,9 @@ function renderControls(C) {
   $('sigbox').hidden = S.mode !== 'any';
 }
 
+// Close runners-up of a ranking row's type: click to see one, + to add it
+const altsHtml = list => !list.length ? '' : `<div class="alts"><span>Close:</span>${list.map(a => `<span class="alt"><button data-k="${esc(a.c.key)}" aria-pressed="${a.c.key === sel}">${esc(a.c.name)} ${fmt(a.g)}</button><button data-add="${esc(a.c.key)}" aria-label="Add ${esc(a.c.name)} to moveset" title="Add to moveset">+</button></span>`).join('')}</div>`;
+
 function render() {
   save();
   const R = compute(), C = R.C, W = R.W, u = unit();
@@ -539,8 +548,8 @@ function render() {
   $('nowbar').innerHTML = parts.map(p => `<span style="width:${p[2] / W * 100}%;background:${p[1]}"></span>`).join('');
   $('nowleg').innerHTML = parts.map(p => `<span><i class="sw" style="background:${p[1]}"></i>${p[0]} <b>${n(p[2])}</b></span>`).join('');
   const max = Math.max(...R.top.map(s => s.g), 1e-9);
-  if (!sel || !R.top.some(s => s.c.key === sel)) sel = R.top[0] && R.top[0].c.key;
-  $('rank').innerHTML = R.top.length ? R.top.map(s => { const m = s.c; return `<div class="row${m.key === sel ? ' on' : ''}"><button data-k="${esc(m.key)}" aria-pressed="${m.key === sel}"><span class="nm"><i class="dot" style="background:${COL[m.type]}"></i>${esc(m.name)}</span><span class="track"><i style="width:${Math.max(0, s.g / max * 100)}%;background:${COL[m.type]}"></i></span><span class="pct">${fmt(s.g)}</span><small>${esc(moveInfo(m))} · ${m.cat === 2 ? 'boosts your hits' : `breaks ${n(s.fix)} walls`}</small></button><button class="add" data-add="${esc(m.key)}" aria-label="Add ${esc(m.name)} to moveset" title="Add to moveset">+</button></div>`; }).join('')
+  if (!sel || !R.top.some(s => s.c.key === sel || R.close.get(s.c.key).some(a => a.c.key === sel))) sel = R.top[0] && R.top[0].c.key;
+  $('rank').innerHTML = R.top.length ? R.top.map(s => { const m = s.c; return `<div class="row${m.key === sel ? ' on' : ''}"><button data-k="${esc(m.key)}" aria-pressed="${m.key === sel}"><span class="nm"><i class="dot" style="background:${COL[m.type]}"></i>${esc(m.name)}</span><span class="track"><i style="width:${Math.max(0, s.g / max * 100)}%;background:${COL[m.type]}"></i></span><span class="pct">${fmt(s.g)}</span><small>${esc(moveInfo(m))} · ${m.cat === 2 ? 'boosts your hits' : `breaks ${n(s.fix)} walls`}</small></button><button class="add" data-add="${esc(m.key)}" aria-label="Add ${esc(m.name)} to moveset" title="Add to moveset">+</button>${altsHtml(R.close.get(m.key))}</div>`; }).join('')
       + (R.stLeft ? '' : '<p class="note">Your moveset already has a non-damaging move, so only attacks are listed.</p>')
     : `<p class="note">${S.mode === 'learn' && C.m ? 'No other damaging moves from the enabled sources.' : ''}</p>`;
   // detail
