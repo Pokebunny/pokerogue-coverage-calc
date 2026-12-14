@@ -112,17 +112,18 @@ SKIP = {'FAKE_OUT', 'FIRST_IMPRESSION', 'DREAM_EATER', 'BELCH', 'LAST_RESORT', '
 HITS = {'TWO': 2, 'THREE': 3, 'TEN': 10}
 REGIONAL = {'ALOLA': 'Alolan', 'GALAR': 'Galarian', 'HISUI': 'Hisuian', 'PALDEA': 'Paldean'}
 STAT_CODE = {'ATK': 'a', 'SPATK': 's', 'DEF': 'd', 'SPDEF': 'f', 'SPD': 'e'}
+STATUS_CODE = {'BURN': 'brn', 'PARALYSIS': 'par', 'POISON': 'psn', 'TOXIC': 'tox', 'SLEEP': 'slp', 'FREEZE': 'frz'}
 msrc = (SRC / 'data/moves/move.ts').read_text()
 starts = [m.start() for m in re.finditer(r'\n    new \w+\(', msrc)] + [len(msrc)]
 moves = {}
 for a, b in zip(starts, starts[1:]):
     chunk = msrc[a:b]
     m = re.match(r'\n    new (AttackMove|ChargingAttackMove)\(MoveId\.(\w+),\s*PokemonType\.(\w+),\s*MoveCategory\.(\w+),'
-                 r'\s*(-?\d+),\s*(-?\d+),\s*-?\d+,\s*(-?\d+),', chunk)
+                 r'\s*(-?\d+),\s*(-?\d+),\s*-?\d+,\s*(-?\d+),\s*(-?\d+)', chunk)
     if not m:
         continue
-    kind, mid, mtype, cat, power, acc, chance = m.groups()
-    power, acc, chance = int(power), int(acc), int(chance)
+    kind, mid, mtype, cat, power, acc, chance, priority = m.groups()
+    power, acc, chance, priority = int(power), int(acc), int(chance), int(priority)
     # OHKO moves carry a placeholder power of 250; bosses are immune and higher-level targets too
     if (mid in SKIP or mtype not in TYPE_IDX or '.unimplemented()' in chunk or 'SacrificialAttr' in chunk
             or 'OneHitKOAttr' in chunk):
@@ -152,7 +153,10 @@ for a, b in zip(starts, starts[1:]):
                       ('S', 'AddArenaTrapTagHitAttr, ArenaTagType.STEALTH_ROCK'), ('T', 'AddArenaTrapTagHitAttr, ArenaTagType.SPIKES'),
                       ('x', '.attr(HighCritAttr)'), ('q', '.attr(CritOnlyAttr)'), ('g', 'consecutiveUseRestriction'),
                       ('y', 'RemoveTypeAttr'), ('f', 'DelayedAttackAttr'), ('j', 'DoublePowerChanceAttr, 30'),
-                      ('o', 'getAttackTypeEffectiveness(move.type, { source: user }) >= 2 ? 4 / 3')):
+                      ('o', 'getAttackTypeEffectiveness(move.type, { source: user }) >= 2 ? 4 / 3'),
+                      ('E', '.attr(HpPowerAttr'), ('G', 'failIfNoTargetHeldItemsCondition'),
+                      ('U', 'failIfTargetNotAttackingCondition'), ('J', 'target.turnData.acted ? 1 : 2'),
+                      ('n', '.target(MoveTarget.ALL_NEAR_ENEMIES)'), ('N', '.target(MoveTarget.ALL_NEAR_OTHERS)')):
         if pat is True or (isinstance(pat, str) and pat in chunk):
             fl += flag
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
@@ -176,7 +180,21 @@ for a, b in zip(starts, starts[1:]):
         c = int(ov.group(1)) if ov else chance
         if stats:
             changes.append([stats, int(am.group(2)), 1 if am.group(3) == 'true' else 0, 100 if c < 0 else c])
-    moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl, recoil, changes, chance]
+    # Draining (share of damage healed) and secondary statuses: [[one of these], chance %]
+    hh = re.search(r'\.attr\(HitHealAttr(?:,\s*([\d.]+))?\)', chunk)
+    drain = float(hh.group(1) or 0.5) if hh else 0
+    statuses = []
+    for sm in re.finditer(r'\.attr\((StatusEffectAttr|MultiStatusEffectAttr|FlinchAttr|ConfuseAttr)\b([^)]*)\)', chunk):
+        if sm.group(1) == 'FlinchAttr':
+            kinds = ['flinch']
+        elif sm.group(1) == 'ConfuseAttr':
+            kinds = ['conf']
+        else:
+            kinds = [STATUS_CODE[x] for x in re.findall(r'StatusEffect\.(\w+)', sm.group(2)) if x in STATUS_CODE]
+        if kinds and 'true' not in sm.group(2):
+            statuses.append([kinds, 100 if chance < 0 else chance])
+    moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl, recoil, changes, chance,
+                  priority, drain, statuses]
 
 tier_names = ['Common', 'Great', 'Ultra']
 tm_tier = {k: tier_names.index(v.capitalize()) for k, v in
@@ -248,7 +266,8 @@ def form_attrs(txt):
         types=[TYPE_IDX[t] for t in (enum_val(field(txt, 'type1'), 'PokemonType'),
                                      enum_val(field(txt, 'type2'), 'PokemonType')) if t in TYPE_IDX],
         abilities=[ability_name(enum_val(field(txt, k), 'AbilityId')) for k in ('ability1', 'ability2', 'abilityHidden')],
-        atk=int(field(txt, 'baseAtk')), spa=int(field(txt, 'baseSpatk')), df=int(field(txt, 'baseDef')))
+        atk=int(field(txt, 'baseAtk')), spa=int(field(txt, 'baseSpatk')), df=int(field(txt, 'baseDef')),
+        spd=int(field(txt, 'baseSpd')))
 
 
 SRC_ORDER = {'L': 0, 'T': 1, 'E': 2, 'R': 3}
@@ -279,7 +298,7 @@ for sid, d in species.items():
         else:
             passive = enum_val(passive, 'AbilityId') or ''
         passive = ability_name(passive)
-        sig = (sid, tuple(attrs['types']), tuple(attrs['abilities']), passive, attrs['atk'], attrs['spa'], attrs['df'])
+        sig = (sid, tuple(attrs['types']), tuple(attrs['abilities']), passive, attrs['atk'], attrs['spa'], attrs['df'], attrs['spd'])
         if sig in seen:
             continue
         seen.add(sig)
@@ -301,7 +320,7 @@ for sid, d in species.items():
         fname = fi[1] if fi else ''
         label = sname if not fname or fk == '' or fname.lower() == 'normal' else f'{sname} ({fname})'
         mons.append(dict(
-            n=label, id=sid, t=attrs['types'], a=attrs['abilities'], p=passive, at=attrs['atk'], sa=attrs['spa'], df=attrs['df'],
+            n=label, id=sid, t=attrs['types'], a=attrs['abilities'], p=passive, at=attrs['atk'], sa=attrs['spa'], df=attrs['df'], sp=attrs['spd'],
             fe=0 if d['evos'] else 1,
             l=[[move_index[m], s + (str(lv) if lv else '')] for m, (s, lv) in sorted(learn.items(), key=lambda x: move_index[x[0]])]))
 

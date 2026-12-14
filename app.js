@@ -12,7 +12,16 @@ const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
 const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric'};
 const TYPEBOOST = {'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['Super Luck','Sniper','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
+const ATK_ABILITIES = ['Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
+// Secondary effects: value of a certain one, as a share of the hit (flinch only counts when you move first)
+const STATUS_VAL = {brn: 0.2, par: 0.2, psn: 0.12, tox: 0.2, slp: 0.3, frz: 0.3, conf: 0.12, flinch: 0.25};
+const STATUS_NAME = {brn: 'burn', par: 'paralysis', psn: 'poison', tox: 'bad poison', slp: 'sleep', frz: 'freeze', conf: 'confusion', flinch: 'flinch'};
+const TYPE_SAFE = {brn: ['Fire'], par: ['Electric'], psn: ['Poison', 'Steel'], tox: ['Poison', 'Steel'], frz: ['Ice']};
+const NONVOL = ['brn', 'par', 'psn', 'tox', 'slp', 'frz'];
+const AB_SAFE = {Limber: ['par'], Insomnia: ['slp'], 'Vital Spirit': ['slp'], 'Sweet Veil': ['slp'], Immunity: ['psn', 'tox'], 'Pastel Veil': ['psn', 'tox'],
+  'Magma Armor': ['frz'], 'Water Veil': ['brn'], 'Water Bubble': ['brn'], 'Thermal Exchange': ['brn'], 'Own Tempo': ['conf'], 'Inner Focus': ['flinch'],
+  Comatose: NONVOL, 'Purifying Salt': NONVOL, 'Shield Dust': [...NONVOL, 'conf', 'flinch']};
+const PRIO_BLOCK = new Set(['Queenly Majesty', 'Dazzling', 'Armor Tail']);
 const SOURCES = [['L','Level-up'],['T','TM'],['E','Egg move'],['R','Rare egg move']];
 const TIERS = ['Common','Great','Ultra'];
 
@@ -23,7 +32,7 @@ const tag = (t, txt) => `<span class="tag" style="background:${COL[t]}">${esc(tx
 const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
-let T, CH, MOVES, TMT, mons, byName;
+let T, CH, MOVES, TMT, mons, byName, MED_SP = 80;
 const DEF = {crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
@@ -31,8 +40,9 @@ const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); 
 let sel = null;
 
 function mkMove(i, src) {
-  const [name, ti, cat, power, acc, hits, fl, recoil, sc, mch] = MOVES[i];
-  return {key: 'm' + i, i, name, type: T[ti], cat, power, acc, hits, fl, recoil: recoil || 0, sc: sc || [], mch: mch ?? -1, src};
+  const [name, ti, cat, power, acc, hits, fl, recoil, sc, mch, pri, drain, sts] = MOVES[i];
+  return {key: 'm' + i, i, name, type: T[ti], cat, power, acc, hits, fl, recoil: recoil || 0, sc: sc || [], mch: mch ?? -1,
+    pri: pri || 0, drain: drain || 0, sts: sts || [], src};
 }
 function srcLabel(m) {
   const s = m.src || '';
@@ -51,7 +61,16 @@ function drawbacks(m) {
   const fl = m.fl, out = [];
   if (m.recoil) out.push(fl.includes('h') ? `costs ${Math.round(m.recoil * 100)}% of max HP` : `${Math.round(m.recoil * 100)}% recoil`);
   if (fl.includes('Z')) out.push('locks in, then confuses');
+  if (m.pri) out.push(`${m.pri > 0 ? '+' : '−'}${Math.abs(m.pri)} priority${m.pw === 0.5 ? ' at full HP' : ''}`);
+  if (fl.includes('J')) out.push('doubles if you move first');
+  if (m.drain) out.push(`heals ${Math.round(m.drain * 100)}% of damage`);
+  for (const [kinds, c] of m.st || []) out.push(`${Math.round(c * 100)}% ${kinds.map(k => STATUS_NAME[k]).join('/')}`);
   out.push(...(m.fx || []));
+  if (fl.includes('n')) out.push('hits both foes');
+  if (fl.includes('N')) out.push('hits both foes and your partner');
+  if (fl.includes('E')) out.push('full power only at full HP');
+  if (fl.includes('G')) out.push('fails if the target holds no item');
+  if (fl.includes('U')) out.push("fails if the target isn't attacking");
   if (fl.includes('K')) out.push('crashes on miss');
   if (fl.includes('C')) out.push('charges');
   if (fl.includes('R')) out.push('recharges');
@@ -123,7 +142,14 @@ function sideEffects(mv, C) {
   // Double Shock (one use, then the type is gone) halve a move; every-other-turn moves lose a quarter;
   // Future Sight's delay wastes it on targets that fall first.
   let x = /[CRy]/.test(mv.fl) ? 0.5 : mv.fl.includes('g') ? 0.75 : mv.fl.includes('f') ? 0.6 : 1;
+  // Conditions: Eruption-style power falls with your HP; Poltergeist and Sucker Punch can fail.
+  if (mv.fl.includes('E')) x *= 0.85;
+  if (mv.fl.includes('G')) x *= 0.95;
+  if (mv.fl.includes('U')) x *= 0.9;
   if (S.draw !== 'on') return {x, notes: se.notes};
+  // Double battles: hitting both foes is a small plus; also hitting your partner nets a small minus.
+  if (mv.fl.includes('n')) x *= 1.05;
+  if (mv.fl.includes('N')) x *= 0.95;
   if (mv.recoil && !(A.has('Rock Head') && !mv.fl.includes('h')) && !A.has('Magic Guard')) x *= 1 - 1.2 * mv.recoil;
   if (mv.fl.includes('Z')) x *= A.has('Own Tempo') ? 0.8 : 0.6;
   if (mv.fl.includes('K') && !A.has('Magic Guard')) x *= 0.85;
@@ -137,7 +163,7 @@ function ctx() {
   const sa = m ? m.sa : 100;
   if (A.has('Huge Power') || A.has('Pure Power')) at *= 2;
   if (A.has('Gorilla Tactics') || A.has('Hustle')) at *= 1.5;
-  return {m, A, at, sa, df: m ? m.df : 100, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
+  return {m, A, at, sa, df: m ? m.df : 100, sp: m ? m.sp : MED_SP, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
 }
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
@@ -160,12 +186,19 @@ function eff(mv, C) {
   const stage = (mv.fl.includes('x') ? 1 : 0) + (+S.crit || 0) + (C.A.has('Super Luck') ? 1 : 0);
   const pc = mv.fl.includes('q') ? 1 : [1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, stage)];
   const crit = 1 + pc * (C.A.has('Sniper') ? 1.25 : 0.5);
+  // Priority: pw is the share of uses that get it (Gale Wings only works at full HP).
+  let pri = mv.pri || 0, pw = pri > 0 ? 1 : 0;
+  if (C.A.has('Triage') && mv.drain) { pri += 3; pw = 1; }
+  if (C.A.has('Gale Wings') && type === 'Flying' && pri <= 0) { pri += 1; pw = 0.5; }
+  const st = (mv.sts || []).filter(() => !(mv.mch > 0 && C.A.has('Sheer Force')))
+    .map(([kinds, c]) => [kinds, Math.min(1, c / 100 * (mv.mch > 0 && C.A.has('Serene Grace') ? 2 : 1))]);
   const se = sideEffects(mv, C);
-  return {...mv, type, stab, pacc: acc, pc, crit, fx: se.notes, k: mv.power / 80 * pm * crit * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * se.x};
+  return {...mv, type, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, k: mv.power / 80 * pm * crit * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * se.x};
 }
 
 // Type-level multiplier against one target: effectiveness × STAB × both sides' abilities.
-function mult(e, types, abs, C) {
+function mult(e, r, C) {
+  const types = r.m.t, abs = r.abs;
   let te = 1;
   for (const d of types) {
     let x = CH[d][e.type];
@@ -189,7 +222,38 @@ function mult(e, types, abs, C) {
     if (ab === 'Fur Coat' && e.cat === 0) x *= 0.5;
     if (ab === 'Punk Rock' && e.fl.includes('d')) x *= 0.5;
     if (FILTER.has(ab) && te > 1) x *= 0.75;
-    if ((ab === 'Battle Armor' || ab === 'Shell Armor') && e.crit) x /= e.crit;
+    if (PRIO_BLOCK.has(ab) && e.pw === 1) return 0;
+  }
+  return x;
+}
+
+// Chance to move first, from base Speed: IVs and natures spread a stat by about ±10%, so a gap of
+// ~8 base points is roughly 3:1. Targets without stats (type combos) get the median Speed.
+const pFirst = (a, b) => 1 / (1 + Math.exp(-(a - b) / 8));
+
+// Per-target value beyond type effectiveness: speed-dependent effects, draining, statuses, crit blocks.
+// Kept apart from mult() so "walled" stays a statement about type matchups.
+function extra(e, r, C) {
+  const abs = C.mold || e.fl.includes('M') ? r.abs.filter(a => a === 'Comatose' || a === 'Liquid Ooze') : r.abs;
+  let x = 1;
+  if (e.crit && (abs.includes('Battle Armor') || abs.includes('Shell Armor'))) x /= e.crit;
+  const pf0 = pFirst(C.sp, r.m.sp ?? MED_SP), pf = (e.pw || 0) + (1 - (e.pw || 0)) * pf0;
+  if (e.fl.includes('J')) x *= 1 + pf;
+  if (S.draw !== 'on') return x;
+  // Priority is worth the most against targets that would otherwise move first.
+  if (e.pw) x *= 1 + 0.3 * e.pw * (1 - pf0);
+  if (e.drain) {
+    if (abs.includes('Liquid Ooze')) x *= C.A.has('Magic Guard') ? 1 : Math.max(0.1, 1 - 1.2 * e.drain);
+    else x *= 1 + e.drain;
+  }
+  for (const [kinds, c] of e.st || []) {
+    let v = 0;
+    for (const k of kinds) {
+      if (abs.some(a => AB_SAFE[a] && AB_SAFE[a].includes(k))) continue;
+      if (TYPE_SAFE[k] && r.m.t.some(t => TYPE_SAFE[k].includes(t)) && !(C.A.has('Corrosion') && (k === 'psn' || k === 'tox'))) continue;
+      v += STATUS_VAL[k] * (k === 'flinch' ? pf : 1);
+    }
+    x *= 1 + c * v / kinds.length;
   }
   return x;
 }
@@ -245,14 +309,14 @@ function hazardTable(R) {
   return {S: t('S'), T: t('T')};
 }
 
-function baseMoves(C, pool, bonus = () => 1) {
+function baseMoves(C, pool, val) {
   const byKey = new Map(pool.map(m => [m.key, m]));
   const pinned = S.pin.map(k => byKey.get(k)).filter(Boolean).map(m => eff(m, C));
   const auto = [];
   for (const t of S.stab) {
     if (S.drop.includes(t) || pinned.some(m => m.type === t)) continue;
-    let best = null;
-    for (const m of pool) { const e = eff(m, C); if (e.type === t && catOK(e) && (!best || e.k * bonus(e) > best.k * bonus(best))) best = e; }
+    let best = null, bv = -Infinity;
+    for (const m of pool) { const e = eff(m, C); if (e.type !== t || !catOK(e)) continue; const v = val(e); if (v > bv) { best = e; bv = v; } }
     if (best) auto.push({...best, auto: 1});
   }
   return [...auto, ...pinned];
@@ -263,14 +327,16 @@ function compute() {
   const pool = movePool(C), HZ = hazardTable(R);
   const hzMean = {};
   for (const h of ['S', 'T']) hzMean[h] = 2 ** (R.reduce((s, r, i) => s + r.w * Math.log2(HZ[h][i]), 0) / W);
-  const base = baseMoves(C, pool, e => hzMean[hazardOf(e, C)] || 1), baseKeys = new Set(base.map(m => m.key));
+  // Best STAB of each type: the one with the best average log hit on its own, hazards included
+  const val = e => R.reduce((s, r) => s + r.w * f(mult(e, r, C) * e.k * extra(e, r, C)), 0) / W + Math.log2(hzMean[hazardOf(e, C)] || 1);
+  const base = baseMoves(C, pool, val), baseKeys = new Set(base.map(m => m.key));
   const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m)).map(m => ({...eff(m, C), hz: hazardOf(m, C)}));
   const baseHz = [...new Set(base.map(m => hazardOf(m, C)).filter(Boolean))];
   const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
   const N = R.length, bi = new Float64Array(N), bm = new Float64Array(N);
-  R.forEach((r, i) => { for (const m of base) { const x = mult(m, r.m.t, r.abs, C); if (x > bm[i]) bm[i] = x; if (x * m.k > bi[i]) bi[i] = x * m.k; } });
+  R.forEach((r, i) => { for (const m of base) { const x = mult(m, r, C), y = x * m.k * extra(m, r, C); if (x > bm[i]) bm[i] = x; if (y > bi[i]) bi[i] = y; } });
   const fb = Array.from(bi, (x, i) => f(x * hzMul(i, baseHz)));
-  const ci = cands.map(c => { const a = new Float64Array(N), b = new Float64Array(N); R.forEach((r, i) => { b[i] = mult(c, r.m.t, r.abs, C); a[i] = b[i] * c.k; }); return {a, b}; });
+  const ci = cands.map(c => { const a = new Float64Array(N), b = new Float64Array(N); R.forEach((r, i) => { b[i] = mult(c, r, C); a[i] = b[i] * c.k * extra(c, r, C); }); return {a, b}; });
   const score = J => {
     let g = 0, fix = 0, se = 0;
     const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
@@ -330,7 +396,7 @@ const mvTag = m => tag(m.type, m.name);
 
 function renderControls(C) {
   $('mon').value = S.mon || '';
-  $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa}${C.m.p ? ' · Passive: ' + C.m.p : ''}`
+  $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa} · Speed ${C.m.sp}${C.m.p ? ' · Passive: ' + C.m.p : ''}`
     : S.mode === 'learn' ? 'Pick a Pokémon to see the moves it can learn.' : '';
   for (const el of document.querySelectorAll('#stab .chip')) el.setAttribute('aria-pressed', S.stab.includes(el.dataset.t));
   for (const el of document.querySelectorAll('#src .chip')) el.setAttribute('aria-pressed', S.src.includes(el.dataset.t));
@@ -443,6 +509,8 @@ let D;
   T = D.types; CH = D.chart; MOVES = D.moves; TMT = D.tmTier;
   mons = D.mons.map(m => ({...m, t: m.t.map(i => T[i]), a: m.a.map(norm), p: norm(m.p)}));
   byName = new Map(mons.map(m => [key(m.n), m]));
+  const sps = mons.filter(m => m.fe).map(m => m.sp).sort((a, b) => a - b);
+  MED_SP = sps[sps.length >> 1] || 80;
   if (!byName.has(key(S.mon || '')) && S.mode === 'learn') { setMon(DEF.mon); }
   init();
 })();
