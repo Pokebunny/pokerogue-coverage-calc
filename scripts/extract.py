@@ -109,7 +109,7 @@ NOMINAL = {'LOW_KICK': 60, 'GRASS_KNOT': 60, 'HEAVY_SLAM': 60, 'HEAT_CRASH': 60,
 SKIP = {'FAKE_OUT', 'FIRST_IMPRESSION', 'DREAM_EATER', 'BELCH', 'LAST_RESORT', 'SYNCHRONOISE', 'SPIT_UP',
         'STEEL_ROLLER', 'SNORE', 'FOCUS_PUNCH', 'HIDDEN_POWER', 'NATURAL_GIFT', 'REVELATION_DANCE',
         'FRUSTRATION', 'SHELL_TRAP', 'FOUL_PLAY', 'BEAT_UP', 'FLING', 'PRESENT', 'BIDE', 'UPPER_HAND'}
-HITS = {'TWO': 2, 'THREE': 3, 'TEN': 6}
+HITS = {'TWO': 2, 'THREE': 3, 'TEN': 10}
 msrc = (SRC / 'data/moves/move.ts').read_text()
 starts = [m.start() for m in re.finditer(r'\n    new \w+\(', msrc)] + [len(msrc)]
 moves = {}
@@ -140,14 +140,25 @@ for a, b in zip(starts, starts[1:]):
         contact = True
     for flag, pat in (('c', contact), ('b', '.bitingMove()'), ('p', '.punchingMove()'), ('u', '.pulseMove()'),
                       ('s', '.slicingMove()'), ('d', '.soundBased()'), ('B', '.ballBombMove()'), ('w', '.windMove()'),
-                      ('r', 'RecoilAttr'), ('C', kind == 'ChargingAttackMove'), ('R', 'RechargeAttr'),
+                      ('r', '.recklessMove()'), ('C', kind == 'ChargingAttackMove'), ('R', 'RechargeAttr'),
                       ('F', 'FreezeDryAttr'), ('A', 'NeutralDamageAgainstFlyingTypeAttr'),
                       ('P', 'FlyingTypeMultiplierAttr'), ('e', chance > 0), ('D', 'DefAtkAttr'),
-                      ('X', 'CategoryAttr'), ('M', '.ignoresAbilities()')):
+                      ('X', 'CategoryAttr'), ('M', '.ignoresAbilities()'), ('I', 'MultiHitPowerIncrementAttr'),
+                      ('H', '.checkAllHits()'), ('Z', 'BattlerTagType.FRENZY'), ('K', 'MissEffectAttr, crashDamageFunc')):
         if pat is True or (isinstance(pat, str) and pat in chunk):
             fl += flag
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
-    moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl]
+    # Drawbacks: recoil as a share of damage dealt (h: of max HP instead), and the user's own stat drops
+    recoil = 0
+    rc = re.search(r'\.attr\(RecoilAttr(?:,\s*(true|false))?(?:,\s*([\d.]+))?', chunk)
+    if rc:
+        recoil = float(rc.group(2) or 0.25)
+        if rc.group(1) == 'true':
+            fl += 'h'
+    for stats, stages in re.findall(r'\.attr\(StatStageChangeAttr,\s*\[([^\]]*)\],\s*(-\d+),\s*true', chunk):
+        own = 'Stat.ATK' in stats and cat == 'PHYSICAL' or 'Stat.SPATK' in stats and cat == 'SPECIAL'
+        fl += ('o' + ('g' if stages == '-2' else '')) if own else 'y'
+    moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl, recoil]
 
 tier_names = ['Common', 'Great', 'Ultra']
 tm_tier = {k: tier_names.index(v.capitalize()) for k, v in

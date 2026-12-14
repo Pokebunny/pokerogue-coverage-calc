@@ -23,15 +23,15 @@ const tag = (t, txt) => `<span class="tag" style="background:${COL[t]}">${esc(tx
 const norm = s => (s || '').replace(/’/g, "'");
 
 let T, CH, MOVES, TMT, mons, byName;
-const DEF = {mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
 let sel = null;
 
 function mkMove(i, src) {
-  const [name, ti, cat, power, acc, hits, fl] = MOVES[i];
-  return {key: 'm' + i, i, name, type: T[ti], cat, power, acc, hits, fl, src};
+  const [name, ti, cat, power, acc, hits, fl, recoil] = MOVES[i];
+  return {key: 'm' + i, i, name, type: T[ti], cat, power, acc, hits, fl, recoil: recoil || 0, src};
 }
 function srcLabel(m) {
   const s = m.src || '';
@@ -40,9 +40,52 @@ function srcLabel(m) {
   if (s === 'T') return 'TM' + (TMT[m.i] != null ? ' (' + TIERS[TMT[m.i]] + ')' : '');
   return s === 'E' ? 'Egg move' : 'Rare egg move';
 }
+function powerLabel(m) {
+  if (m.gen) return '';
+  if (m.fl.includes('I')) return Array.from({length: m.hits}, (_, k) => m.power * (k + 1)).join('/');
+  return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '');
+}
+function drawbacks(m) {
+  const fl = m.fl, out = [];
+  if (m.recoil) out.push(fl.includes('h') ? `costs ${Math.round(m.recoil * 100)}% of max HP` : `${Math.round(m.recoil * 100)}% recoil`);
+  if (fl.includes('Z')) out.push('locks in, then confuses');
+  if (fl.includes('o')) out.push(`${fl.includes('g') ? '−2' : '−1'} ${m.cat === 0 ? 'Attack' : 'Sp. Atk'}`);
+  if (fl.includes('y')) out.push('lowers own defenses or speed');
+  if (fl.includes('K')) out.push('crashes on miss');
+  if (fl.includes('C')) out.push('charges');
+  if (fl.includes('R')) out.push('recharges');
+  return out;
+}
 function moveInfo(m) {
-  return [m.gen ? '' : m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : ''),
-    m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special', m.fl.includes('C') ? 'charges' : m.fl.includes('R') ? 'recharges' : '', srcLabel(m)].filter(Boolean).join(' · ');
+  return [powerLabel(m), m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special',
+    ...drawbacks(m), srcLabel(m)].filter(Boolean).join(' · ');
+}
+
+// Expected hits × accuracy. Moves flagged H roll accuracy on every hit and stop at the first miss;
+// I moves also scale each hit's power (Triple Axel: 20/40/60).
+function hitFactor(mv, p, skillLink) {
+  const n = mv.hits;
+  if (mv.fl.includes('H')) {
+    let sum = 0;
+    for (let k = 1; k <= n; k++) sum += (mv.fl.includes('I') ? k : 1) * (skillLink ? p : p ** k);
+    return sum;
+  }
+  return p * (skillLink && n === 3.1 ? 5 : n);
+}
+
+// Value lost to a move's drawbacks: your HP and stats count for a bit more than the
+// damage they buy, since a run only heals you between some battles.
+function drawbackFactor(mv, A) {
+  let x = mv.fl.includes('C') || mv.fl.includes('R') ? 0.5 : 1;
+  if (S.draw !== 'on') return x;
+  if (mv.recoil && !(A.has('Rock Head') && !mv.fl.includes('h')) && !A.has('Magic Guard')) x *= 1 - 1.2 * mv.recoil;
+  if (mv.fl.includes('Z')) x *= A.has('Own Tempo') ? 0.8 : 0.6;
+  if (!A.has('Contrary')) {
+    if (mv.fl.includes('o')) x *= mv.fl.includes('g') ? 0.75 : 0.85;
+    if (mv.fl.includes('y')) x *= 0.9;
+  }
+  if (mv.fl.includes('K') && !A.has('Magic Guard')) x *= 0.85;
+  return x;
 }
 
 function ctx() {
@@ -57,7 +100,7 @@ function ctx() {
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
 function eff(mv, C) {
-  let type = mv.type, pm = 1, hits = mv.hits, acc = mv.acc;
+  let type = mv.type, pm = 1, acc = mv.acc;
   for (const a of C.A) if (ATE[a] && type === 'Normal') { type = ATE[a]; pm *= 1.2; }
   if (C.A.has('Liquid Voice') && mv.fl.includes('d')) type = 'Water';
   if (C.A.has('Technician') && mv.power <= 60) pm *= 1.5;
@@ -65,12 +108,10 @@ function eff(mv, C) {
     const fb = FLAGBOOST[a]; if (fb && mv.fl.includes(fb[0])) pm *= fb[1];
     const tb = TYPEBOOST[a]; if (tb && tb[0] === type) pm *= tb[1];
   }
-  if (C.A.has('Skill Link') && hits === 3.1) hits = 5;
   if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
-  const pen = mv.fl.includes('C') || mv.fl.includes('R') ? 0.5 : 1;
   const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
-  return {...mv, type, stab, k: mv.power / 80 * pm * acc / 100 * hits * stat * pen};
+  return {...mv, type, stab, k: mv.power / 80 * pm * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * drawbackFactor(mv, C.A)};
 }
 
 // Type-level multiplier against one target: effectiveness × STAB × both sides' abilities.
@@ -223,7 +264,7 @@ function renderControls(C) {
   $('ab').value = abl.includes(S.ab) ? S.ab : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
-  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig']) $(id).value = S[id];
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw']) $(id).value = S[id];
   $('defpas').checked = S.defpas;
   $('srcbox').hidden = S.mode !== 'learn';
   $('sigbox').hidden = S.mode !== 'any';
@@ -302,7 +343,7 @@ function init() {
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
-  for (const id of ['pool', 'cat', 'defab', 'k', 'sig']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
   render();
 }
 
