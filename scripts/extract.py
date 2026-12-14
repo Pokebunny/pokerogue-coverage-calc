@@ -123,7 +123,9 @@ for a, b in zip(starts, starts[1:]):
         continue
     kind, mid, mtype, cat, power, acc, chance = m.groups()
     power, acc, chance = int(power), int(acc), int(chance)
-    if mid in SKIP or mtype not in TYPE_IDX or '.unimplemented()' in chunk or 'SacrificialAttr' in chunk:
+    # OHKO moves carry a placeholder power of 250; bosses are immune and higher-level targets too
+    if (mid in SKIP or mtype not in TYPE_IDX or '.unimplemented()' in chunk or 'SacrificialAttr' in chunk
+            or 'OneHitKOAttr' in chunk):
         continue
     fl = ''
     if power < 0:
@@ -147,7 +149,10 @@ for a, b in zip(starts, starts[1:]):
                       ('P', 'FlyingTypeMultiplierAttr'), ('e', chance > 0), ('D', 'DefAtkAttr'),
                       ('X', 'CategoryAttr'), ('M', '.ignoresAbilities()'), ('I', 'MultiHitPowerIncrementAttr'),
                       ('H', '.checkAllHits()'), ('Z', 'BattlerTagType.FRENZY'), ('K', 'MissEffectAttr, crashDamageFunc'),
-                      ('S', 'AddArenaTrapTagHitAttr, ArenaTagType.STEALTH_ROCK'), ('T', 'AddArenaTrapTagHitAttr, ArenaTagType.SPIKES')):
+                      ('S', 'AddArenaTrapTagHitAttr, ArenaTagType.STEALTH_ROCK'), ('T', 'AddArenaTrapTagHitAttr, ArenaTagType.SPIKES'),
+                      ('x', '.attr(HighCritAttr)'), ('q', '.attr(CritOnlyAttr)'), ('g', 'consecutiveUseRestriction'),
+                      ('y', 'RemoveTypeAttr'), ('f', 'DelayedAttackAttr'), ('j', 'DoublePowerChanceAttr, 30'),
+                      ('o', 'getAttackTypeEffectiveness(move.type, { source: user }) >= 2 ? 4 / 3')):
         if pat is True or (isinstance(pat, str) and pat in chunk):
             fl += flag
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()

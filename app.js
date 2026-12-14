@@ -12,7 +12,7 @@ const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
 const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric'};
 const TYPEBOOST = {'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
+const ATK_ABILITIES = ['Super Luck','Sniper','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
 const SOURCES = [['L','Level-up'],['T','TM'],['E','Egg move'],['R','Rare egg move']];
 const TIERS = ['Common','Great','Ultra'];
 
@@ -24,7 +24,7 @@ const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
 let T, CH, MOVES, TMT, mons, byName;
-const DEF = {lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
@@ -44,7 +44,8 @@ function srcLabel(m) {
 function powerLabel(m) {
   if (m.gen) return '';
   if (m.fl.includes('I')) return Array.from({length: m.hits}, (_, k) => m.power * (k + 1)).join('/');
-  return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '');
+  return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '')
+    + (m.fl.includes('j') ? ` (${m.power * 2} 30% of the time)` : '') + (m.fl.includes('o') ? ` (${Math.round(m.power * 4 / 3)} if super effective)` : '');
 }
 function drawbacks(m) {
   const fl = m.fl, out = [];
@@ -54,11 +55,18 @@ function drawbacks(m) {
   if (fl.includes('K')) out.push('crashes on miss');
   if (fl.includes('C')) out.push('charges');
   if (fl.includes('R')) out.push('recharges');
+  if (fl.includes('g')) out.push('not twice in a row');
+  if (fl.includes('y')) out.push(`once per battle (you lose the ${m.type} type)`);
+  if (fl.includes('f')) out.push('lands two turns later');
   return out;
+}
+function critLabel(m) {
+  if (m.pc == null || m.pc <= 1 / 24) return '';
+  return m.pc >= 1 ? 'always crits' : `${Math.round(m.pc * 1000) / 10}% crits`;
 }
 function moveInfo(m) {
   const acc = m.pacc ?? m.acc;
-  return [powerLabel(m), acc < 100 ? `${Math.round(acc)}% accurate${m.fl.includes('H') ? ' per hit' : ''}` : '', m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special',
+  return [powerLabel(m), acc < 100 ? `${Math.round(acc)}% accurate${m.fl.includes('H') ? ' per hit' : ''}` : '', critLabel(m), m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special',
     ...drawbacks(m), srcLabel(m)].filter(Boolean).join(' · ');
 }
 
@@ -111,7 +119,10 @@ function sideEffects(mv, C) {
   const A = C.A, se = statEffects(mv, C);
   const hz = mv.fl.includes('S') ? 'Stealth Rock' : mv.fl.includes('T') ? 'Spikes' : '';
   if (hz) se.notes.unshift(A.has('Sheer Force') && mv.mch > 0 ? `no ${hz} (Sheer Force)` : `sets ${hz}`);
-  let x = mv.fl.includes('C') || mv.fl.includes('R') ? 0.5 : 1;
+  // Turn costs, counted whatever the side-effects setting: charging, recharging and Burn Up /
+  // Double Shock (one use, then the type is gone) halve a move; every-other-turn moves lose a quarter;
+  // Future Sight's delay wastes it on targets that fall first.
+  let x = /[CRy]/.test(mv.fl) ? 0.5 : mv.fl.includes('g') ? 0.75 : mv.fl.includes('f') ? 0.6 : 1;
   if (S.draw !== 'on') return {x, notes: se.notes};
   if (mv.recoil && !(A.has('Rock Head') && !mv.fl.includes('h')) && !A.has('Magic Guard')) x *= 1 - 1.2 * mv.recoil;
   if (mv.fl.includes('Z')) x *= A.has('Own Tempo') ? 0.8 : 0.6;
@@ -144,8 +155,13 @@ function eff(mv, C) {
   acc = Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
   const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
+  if (mv.fl.includes('j')) pm *= 1.3;
+  // Crits: chance by stage is 1/24, 1/8, 1/2, then always; ×1.5 damage, ×2.25 with Sniper.
+  const stage = (mv.fl.includes('x') ? 1 : 0) + (+S.crit || 0) + (C.A.has('Super Luck') ? 1 : 0);
+  const pc = mv.fl.includes('q') ? 1 : [1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, stage)];
+  const crit = 1 + pc * (C.A.has('Sniper') ? 1.25 : 0.5);
   const se = sideEffects(mv, C);
-  return {...mv, type, stab, pacc: acc, fx: se.notes, k: mv.power / 80 * pm * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * se.x};
+  return {...mv, type, stab, pacc: acc, pc, crit, fx: se.notes, k: mv.power / 80 * pm * crit * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * se.x};
 }
 
 // Type-level multiplier against one target: effectiveness × STAB × both sides' abilities.
@@ -161,6 +177,7 @@ function mult(e, types, abs, C) {
   }
   let x = te * e.stab;
   if (C.A.has('Tinted Lens') && te > 0 && te < 1) x *= 2;
+  if (e.fl.includes('o') && te >= 2) x *= 4 / 3;
   if (!C.mold && !e.fl.includes('M')) for (const ab of abs) {
     if (ab === 'Wonder Guard' && te <= 1) return 0;
     if (IMM[ab] === e.type && !(ab === 'Levitate' && e.fl.includes('A'))) return 0;
@@ -172,6 +189,7 @@ function mult(e, types, abs, C) {
     if (ab === 'Fur Coat' && e.cat === 0) x *= 0.5;
     if (ab === 'Punk Rock' && e.fl.includes('d')) x *= 0.5;
     if (FILTER.has(ab) && te > 1) x *= 0.75;
+    if ((ab === 'Battle Armor' || ab === 'Shell Armor') && e.crit) x /= e.crit;
   }
   return x;
 }
@@ -321,7 +339,7 @@ function renderControls(C) {
   $('ab').value = abl.includes(S.ab) ? S.ab : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
-  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens']) $(id).value = S[id];
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).value = S[id];
   $('defpas').checked = S.defpas;
   $('srcbox').hidden = S.mode !== 'learn';
   $('sigbox').hidden = S.mode !== 'any';
@@ -401,7 +419,7 @@ function init() {
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
-  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
   render();
 }
 
