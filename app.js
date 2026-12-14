@@ -108,9 +108,10 @@ function hitFactor(mv, p, skillLink) {
 // damage they buy, since a run only heals you between some battles.
 const STAT_NAME = {a: 'Attack', s: 'Sp. Atk', d: 'Defense', f: 'Sp. Def', e: 'Speed'};
 const stageMult = s => s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
-// Stages count as their multiplier to a power: Attack and Sp. Atk 0.75 (+1 x1.36, +2 x1.68, -2 x0.59),
-// Defense and Sp. Def 0.25 (+1 x1.11). Tuned by feel: full multipliers made boosts outrank coverage too easily.
-const atkV = s => stageMult(s) ** 0.75, defV = s => stageMult(s) ** 0.25;
+// Stages count as their multiplier to a power. Attack and Sp. Atk: 0.75 up to +1, then 0.6 for each stage
+// past it (+1 x1.36, +2 x1.61, +3 x1.84, +6 x2.4; -2 x0.59). Defense and Sp. Def: 0.25 (+1 x1.11).
+// Tuned by feel: full multipliers made boosts outrank coverage too easily.
+const atkV = s => s <= 1 ? stageMult(s) ** 0.75 : 1.5 ** 0.75 * (stageMult(s) / 1.5) ** 0.6, defV = s => stageMult(s) ** 0.25;
 
 // Stat stages, valued the same way everywhere (attacks here, boosting moves in setupFx):
 //  - the stat you attack with, and the target's matching defense: atkV on your hits
