@@ -108,17 +108,18 @@ function hitFactor(mv, p, skillLink) {
 // damage they buy, since a run only heals you between some battles.
 const STAT_NAME = {a: 'Attack', s: 'Sp. Atk', d: 'Defense', f: 'Sp. Def', e: 'Speed'};
 const stageMult = s => s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+const defV = s => stageMult(s) ** 0.25;
 
 // Stat stages, valued the same way everywhere (attacks here, boosting moves in setupFx):
-//  - the stat you attack with: its full multiplier on your hits (+1 x1.5, -2 x0.5)
+//  - the stat you attack with, and the target's matching defense: the full multiplier on your hits (+1 x1.5, -2 x0.5)
 //  - Speed: what the change does to your chance of moving first, priced like priority
-//  - Defense and Sp. Def: 5% a stage
+//  - Defense and Sp. Def: the multiplier to the power 0.25 (+1 x1.11, +2 x1.19, -1 x0.9)
 // Your own stages last about C.T more attacks (they carry across wild battles), so an attack's change
 // counts on the share T/(T+1) of your hits; a change to the target lasts that fight only, about half.
 function statEffects(mv, C) {
   let x = 1;
   const notes = [];
-  const atkStat = mv.fl.includes('D') ? 'd' : mv.fl.includes('X') ? (C.at >= C.sa ? 'a' : 's') : mv.cat === 0 ? 'a' : 's';
+  const atkStat = mv.fl.includes('D') ? 'd' : mv.fl.includes('X') ? (C.at > C.sa ? 'a' : 's') : mv.cat === 0 ? 'a' : 's';
   const defStat = mv.cat === 0 ? 'd' : 'f';
   for (const [stats, stages, self, chance] of mv.sc || []) {
     let c = chance / 100;
@@ -133,7 +134,7 @@ function statEffects(mv, C) {
     for (const k of stats) {
       if (self && k === atkStat) x *= 1 + c * C.w * (stageMult(st) - 1);
       else if (self && k === 'e') x *= 1 + c * C.w * (C.spv(st) - 1);
-      else if (self && (k === 'd' || k === 'f')) x *= 1 + c * C.w * 0.05 * st;
+      else if (self && (k === 'd' || k === 'f')) x *= 1 + c * C.w * (defV(st) - 1);
       else if (!self && k === defStat) x *= 1 + 0.5 * c * (stageMult(-st) - 1);
       else if (!self && k === 'e') x *= 1 + 0.5 * c * (C.spv(-st) - 1);
     }
@@ -155,7 +156,7 @@ function setupFx(list, C) {
     }
     if (m.recoil) hp *= 1 - 0.6 * m.recoil;
   }
-  return {n: list.length, st, hp, turn: C.T / (C.T + list.length), defv: (1 + 0.05 * st.d) * (1 + 0.05 * st.f)};
+  return {n: list.length, st, hp, turn: C.T / (C.T + list.length), defv: defV(st.d) * defV(st.f)};
 }
 
 // Side effects as a multiplier on a move's value. Recoil and crashes cost more than the damage they
@@ -309,11 +310,12 @@ function extra(e, r, C) {
 }
 
 // Against one target, the defense each move hits, relative to the target's average defense.
-// Shell Side Arm takes whichever category would do more; Photon Geyser follows your higher attack.
+// Shell Side Arm takes whichever category would do more; Photon Geyser follows your higher attack
+// (physical only if Attack is strictly higher, as in PokeRogue).
 function defFactor(e, t, C) {
   const avg = (t.df + t.sd) / 2, P = avg / t.df, Sp = avg / t.sd;
   if (e.fl.includes('W')) return Math.max(C.at * P, C.sa * Sp) / C.top;
-  if (e.fl.includes('X')) return C.at >= C.sa ? P : Sp;
+  if (e.fl.includes('X')) return C.at > C.sa ? P : Sp;
   return e.cat === 0 || e.fl.includes('D') || e.fl.includes('Y') ? P : Sp;
 }
 
@@ -416,30 +418,32 @@ function compute() {
   const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m)).map(m => ({...eff(m, C), hz: hazardOf(m, C)}));
   const baseHz = [...new Set(base.map(m => hazardOf(m, C)).filter(Boolean))];
   const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
-  // Hits are kept apart by the stat they use (a, s, or d for Body Press), so boosts multiply the right ones
-  const SK = 'asd', skOf = m => m.fl.includes('D') ? 2 : m.fl.includes('X') ? (C.at >= C.sa ? 0 : 1) : m.cat === 0 ? 0 : 1;
-  const N = R.length, bh = [0, 1, 2].map(() => new Float64Array(N)), bm = new Float64Array(N);
+  // Hits are kept apart by the stat they use (Attack, Sp. Atk, Defense for Body Press, or whichever attack
+  // stat is higher with boosts: Photon Geyser, Tera Blast, Shell Side Arm), so boosts multiply the right ones
+  const skOf = m => m.fl.includes('D') ? 2 : m.fl.includes('X') ? 3 : m.cat === 0 ? 0 : 1;
+  const N = R.length, bh = [0, 1, 2, 3].map(() => new Float64Array(N)), bm = new Float64Array(N);
   const baseAtk = base.filter(m => m.cat !== 2), baseSet = base.filter(m => m.cat === 2);
   R.forEach((r, i) => { for (const m of baseAtk) { const x = mult(m, r, C), y = x * m.k * extra(m, r, C), h = bh[skOf(m)]; if (x > bm[i]) bm[i] = x; if (y > h[i]) h[i] = y; } });
   // Per target: Unaware ignores your stages (but not your Speed); Speed is judged against this target.
   const spdCache = {}, spdAt = (st, i) => (spdCache[st] ??= Float64Array.from(R, r => C.spd(st, r)))[i];
   const unaware = R.map(r => !C.mold && r.abs.includes('Unaware'));
   const hitWith = (i, h, fx) => {
-    if (!fx.n) return Math.max(h[0], h[1], h[2]);
-    if (unaware[i]) return Math.max(h[0], h[1], h[2]) * spdAt(fx.st.e, i) * fx.turn * fx.hp;
-    return Math.max(h[0] * stageMult(fx.st.a), h[1] * stageMult(fx.st.s), h[2] * stageMult(fx.st.d)) * spdAt(fx.st.e, i) * fx.defv * fx.turn * fx.hp;
+    if (!fx.n) return Math.max(h[0], h[1], h[2], h[3]);
+    if (unaware[i]) return Math.max(h[0], h[1], h[2], h[3]) * spdAt(fx.st.e, i) * fx.turn * fx.hp;
+    const hi = Math.max(C.at * stageMult(fx.st.a), C.sa * stageMult(fx.st.s)) / C.top;
+    return Math.max(h[0] * stageMult(fx.st.a), h[1] * stageMult(fx.st.s), h[2] * stageMult(fx.st.d), h[3] * hi) * spdAt(fx.st.e, i) * fx.defv * fx.turn * fx.hp;
   };
   const fxBase = setupFx(baseSet, C);
-  const fb = Array.from(bm, (_, i) => f(hitWith(i, [bh[0][i], bh[1][i], bh[2][i]], fxBase) * hzMul(i, baseHz)));
+  const fb = Array.from(bm, (_, i) => f(hitWith(i, [bh[0][i], bh[1][i], bh[2][i], bh[3][i]], fxBase) * hzMul(i, baseHz)));
   const ci = cands.map(c => { if (c.cat === 2) return null; const a = new Float64Array(N), b = new Float64Array(N); R.forEach((r, i) => { b[i] = mult(c, r, C); a[i] = b[i] * c.k * extra(c, r, C); }); return {a, b, sk: skOf(c)}; });
   const score = J => {
     let g = 0, fix = 0, se = 0;
     const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
     const sup = J.filter(j => !ci[j]), atk = J.filter(j => ci[j]);
     const fx = sup.length ? setupFx([...baseSet, ...sup.map(j => cands[j])], C) : fxBase;
-    const h = [0, 0, 0];
+    const h = [0, 0, 0, 0];
     for (let i = 0; i < N; i++) {
-      h[0] = bh[0][i]; h[1] = bh[1][i]; h[2] = bh[2][i];
+      h[0] = bh[0][i]; h[1] = bh[1][i]; h[2] = bh[2][i]; h[3] = bh[3][i];
       let y = bm[i];
       for (const j of atk) { const c = ci[j]; if (c.a[i] > h[c.sk]) h[c.sk] = c.a[i]; if (c.b[i] > y) y = c.b[i]; }
       const x = hitWith(i, h, fx), w = R[i].w;
@@ -469,7 +473,7 @@ function compute() {
   if (k > 0) rec(0, [], !stLeft);
   combos.sort((a, b) => b.g - a.g);
   const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
-  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, SK, stLeft,
+  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, stLeft,
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
 }
 
@@ -544,7 +548,7 @@ function render() {
     const alts = R.singles.filter(x => x.c.cat === 2 && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>
-      <p class="note">Counted as lasting about ${+C.T.toFixed(1)} more attacks (${boostWhy()}), after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? ', plus some bulk' : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
+      <p class="note">Counted as lasting about ${+C.T.toFixed(1)} more attacks (${boostWhy()}), after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? `, plus bulk (×${+fx.defv.toFixed(2)})` : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
       ${alts.length ? `<h3>Other boosting moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
   else {
