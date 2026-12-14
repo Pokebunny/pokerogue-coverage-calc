@@ -240,9 +240,9 @@ function ctx() {
   const df = (m ? m.df : 100) * nm('df'), sd = (m ? m.sd : 100) * nm('sd');
   // frail: how much a hit taken first hurts, from base HP × defenses against the median (0.5 to 1.5)
   const frail = m ? Math.max(0.5, Math.min(1.5, MED_BULK / (m.hp * (df + sd)))) : 1;
-  const sp = (m ? m.sp : MED_SP) * nm('sp'), T = boostAttacks();
-  // Healing's bulk factor against the median, 0.5 to 2
+  // Bulk factor against the median, 0.5 to 2 (healing, and how long a boost survives)
   const hb = m ? Math.max(0.5, Math.min(2, bulk100(m.hp, df, sd) / MED_HB)) : 1;
+  const sp = (m ? m.sp : MED_SP) * nm('sp'), T = boostAttacks(hb);
   // Speed value of a stage change against one target, and averaged over the targets
   const spd = (st, r) => st ? 1 + 0.3 * frail * (pFirst(sp * stageMult(st), r.m.sp ?? MED_SP) - pFirst(sp, r.m.sp ?? MED_SP)) : 1;
   const R = rowsFor(), W = R.reduce((t, r) => t + r.w, 0), memo = {};
@@ -472,12 +472,17 @@ function movePool(C) {
 // lead (Elite Four and Champion teams have 6; gym teams 2 to 6, 4.8 on average). One target: a boss,
 // one attack per health bar: 3 at level 100, 4 with a base stat total of 670+.
 const bst = m => m.hp + m.at + m.df + m.sa + m.sd + m.sp;
-function boostAttacks() {
+function boostWindow() {
   if (S.pool === 'e4') return 7.2;
   if (S.pool === 'gym') return 5.8;
   if (S.pool === 'one') { const t = byName.get(key(S.target)) || byName.get(key(DEF.target)); return bst(t) >= 670 ? 4 : 3; }
   return D.boostWild || 4.4;
 }
+// Not every boost lasts the window: each attack there's a chance you faint or are forced out first, 4% plus
+// 8% divided by your bulk (12% at median bulk; 8% to 20%). Expected attacks: (1 − (1 − p)^window) / p,
+// so 4.4 becomes 3.5 at median bulk.
+const boostEnd = hb => 0.04 + 0.08 / hb;
+const boostAttacks = (hb = 1) => { const p = boostEnd(hb), w = boostWindow(); return (1 - (1 - p) ** w) / p; };
 const boostWhy = () => S.pool === 'e4' || S.pool === 'gym' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
 // One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
 const trainerLike = () => S.pool === 'e4' || S.pool === 'gym' || S.pool === 'one';
@@ -757,7 +762,7 @@ function render() {
     const alts = R.singles.filter(x => isBoost(x.c) && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>
-      <p class="note">Counted as lasting about ${+C.T.toFixed(1)} more attacks (${boostWhy()}), after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? `, plus bulk (×${+fx.defv.toFixed(2)})` : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
+      <p class="note">Counted as lasting about ${+C.T.toFixed(1)} more attacks (${boostWhy()} come to about ${+boostWindow().toFixed(1)}, cut short by a ${Math.round(boostEnd(C.hb) * 100)}% chance each attack that you faint or are forced out first), after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? `, plus bulk (×${+fx.defv.toFixed(2)})` : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
       ${alts.length ? `<h3>Other boosting moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
   else {
@@ -787,6 +792,7 @@ function setMon(name) {
 
 function init() {
   $('bw').textContent = +(D.boostWild || 4.4).toFixed(1);
+  $('bwe').textContent = +boostAttacks().toFixed(1);
   $('ver').textContent = D.source.commit ? `at commit ${D.source.commit} (${D.source.date})` : '';
   $('stab').innerHTML = ORDER.map(t => `<button class="chip" data-t="${t}" style="--c:${COL[t]}" aria-pressed="false">${t}</button>`).join('');
   $('src').innerHTML = SOURCES.map(([k, l]) => `<button class="chip" data-t="${k}" style="--c:var(--red)" aria-pressed="false">${l}</button>`).join('');
