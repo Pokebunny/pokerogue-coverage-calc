@@ -34,7 +34,7 @@ const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
 let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000;
-const DEF = {crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
@@ -188,7 +188,10 @@ function eff(mv, C) {
   const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
   if (mv.fl.includes('j')) pm *= 1.3;
   // Knock Off: most targets hold an item, and trainer teams nearly always do
-  if (mv.fl.includes('Q')) pm *= S.pool === 'e4' || S.pool === 'gym' ? 1.5 : 1.4;
+  if (mv.fl.includes('Q')) pm *= trainerLike() ? 1.5 : 1.4;
+  // Psyshock-style moves hit Defense: across a pool that only diversifies your hits a little; against
+  // one target its real defenses are used instead (defFactor).
+  if (mv.fl.includes('Y') && S.pool !== 'one') pm *= 1.05;
   // Crits: chance by stage is 1/24, 1/8, 1/2, then always; ×1.5 damage, ×2.25 with Sniper.
   const stage = (mv.fl.includes('x') ? 1 : 0) + (+S.crit || 0) + (C.A.has('Super Luck') ? 1 : 0);
   const pc = mv.fl.includes('q') ? 1 : [1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, stage)];
@@ -245,7 +248,7 @@ const pFirst = (a, b) => 1 / (1 + Math.exp(-(a - b) / 8));
 // Kept apart from mult() so "walled" stays a statement about type matchups.
 function extra(e, r, C) {
   const abs = C.mold || e.fl.includes('M') ? r.abs.filter(a => UNIGNORABLE.has(a)) : r.abs;
-  let x = 1;
+  let x = S.pool === 'one' && r.m.df ? defFactor(e, r.m, C) : 1;
   if (e.ng > 1 && abs.includes('No Guard')) x *= e.ng;
   if (e.crit && (abs.includes('Battle Armor') || abs.includes('Shell Armor'))) x /= e.crit;
   const pf0 = pFirst(C.sp, r.m.sp ?? MED_SP), pf = e.pri < 0 ? 0 : (e.pw || 0) + (1 - (e.pw || 0)) * pf0;
@@ -277,7 +280,20 @@ function extra(e, r, C) {
   return x;
 }
 
+// Against one target, the defense each move hits, relative to the target's average defense.
+// Shell Side Arm takes whichever category would do more; Photon Geyser follows your higher attack.
+function defFactor(e, t, C) {
+  const avg = (t.df + t.sd) / 2, P = avg / t.df, Sp = avg / t.sd;
+  if (e.fl.includes('W')) return Math.max(C.at * P, C.sa * Sp) / C.top;
+  if (e.fl.includes('X')) return C.at >= C.sa ? P : Sp;
+  return e.cat === 0 || e.fl.includes('D') || e.fl.includes('Y') ? P : Sp;
+}
+
 function rowsFor() {
+  if (S.pool === 'one') {
+    const m = byName.get(key(S.target)) || byName.get(key(DEF.target));
+    return abilityRows([m]);
+  }
   if (S.pool === 'combo') {
     const seen = new Map();
     for (const m of mons) {
@@ -289,6 +305,9 @@ function rowsFor() {
   }
   const pool = S.pool === 'fe' ? mons.filter(m => m.fe) : S.pool === 'e4' ? mons.filter(m => m.b & 1)
     : S.pool === 'gym' ? mons.filter(m => m.b & 2) : mons;
+  return abilityRows(pool);
+}
+function abilityRows(pool) {
   const out = [];
   for (const m of pool) {
     const abs = S.defab === 'off' ? [] : [...new Set([m.a[0], m.a[1], S.defab === 'hid' ? m.a[2] : ''].filter(Boolean))];
@@ -308,6 +327,8 @@ function movePool(C) {
   }
   return g;
 }
+// One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
+const trainerLike = () => S.pool === 'e4' || S.pool === 'gym' || S.pool === 'one';
 const catOK = m => S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
 
 // Entry hazards. In PokeRogue they stay up on the enemy side across wild battles until a trainer
@@ -318,7 +339,7 @@ function hazardOf(mv, C) {
   return mv.fl.includes('S') ? 'S' : mv.fl.includes('T') ? 'T' : '';
 }
 function hazardTable(R) {
-  const u = S.pool === 'e4' || S.pool === 'gym' ? 0.8 : 0.5;
+  const u = trainerLike() ? 0.8 : 0.5;
   const chip = (r, h) => {
     if (r.abs.includes('Magic Guard')) return 0;
     if (h === 'S') return Math.min(0.5, 0.125 * r.m.t.reduce((p, d) => p * CH[d].Rock, 1));
@@ -335,7 +356,7 @@ function baseMoves(C, pool, val) {
   for (const t of S.stab) {
     if (S.drop.includes(t) || pinned.some(m => m.type === t)) continue;
     let best = null, bv = -Infinity;
-    for (const m of pool) { const e = eff(m, C); if (e.type !== t || !catOK(e)) continue; const v = val(e); if (v > bv) { best = e; bv = v; } }
+    for (const m of pool) { const e = eff(m, C); if (e.type !== t || !catOK(e)) continue; const v = val(e); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
     if (best) auto.push({...best, auto: 1});
   }
   return [...auto, ...pinned];
@@ -391,7 +412,7 @@ function compute() {
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
 }
 
-const unit = () => S.pool === 'combo' ? 'type combos' : 'Pokémon';
+const unit = () => S.pool === 'combo' ? 'type combos' : S.pool === 'one' ? 'target' : 'Pokémon';
 function groups(R, keep) {
   const g = new Map();
   R.R.forEach((r, i) => {
@@ -426,6 +447,10 @@ function renderControls(C) {
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
   for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).value = S[id];
   $('defpas').checked = S.defpas;
+  $('tgtbox').hidden = S.pool !== 'one';
+  const t = byName.get(key(S.target)) || byName.get(key(DEF.target));
+  $('target').value = t.n;
+  $('tgtnote').textContent = `${t.t.join(' / ')} · Def ${t.df} · Sp. Def ${t.sd} · Speed ${t.sp} · ${[...new Set(t.a.filter(Boolean))].join(', ')}${t.p ? ' · Passive: ' + t.p : ''}`;
   $('srcbox').hidden = S.mode !== 'learn';
   $('sigbox').hidden = S.mode !== 'any';
 }
@@ -457,7 +482,7 @@ function render() {
     const fixes = groups(R, i => R.bm[i] < 1 && d.b[i] >= 1), ses = groups(R, i => R.bm[i] >= 1 && R.bm[i] < 2 && d.b[i] >= 2);
     const alts = R.singles.filter(x => x.c.type === s.c.type && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
-      ${s.c.hz ? `<p class="note">Includes the ${s.c.hz === 'S' ? 'Stealth Rock' : 'Spikes'} chip on targets that come in after it, which helps all your moves: counted as up for ${S.pool === 'e4' || S.pool === 'gym' ? 'most of a trainer\'s team' : 'about half of wild targets'}.</p>` : ''}
+      ${s.c.hz ? `<p class="note">Includes the ${s.c.hz === 'S' ? 'Stealth Rock' : 'Spikes'} chip on targets that come in after it, which helps all your moves: counted as up ${S.pool === 'one' ? 'most of the time' : trainerLike() ? 'for most of a trainer\'s team' : 'for about half of wild targets'}.</p>` : ''}
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div><div><b>${n(s.fix)}</b>walls broken</div><div><b>${n(s.se)}</b>new super-effective</div></div>
       <h3>Walls it breaks</h3>${grpHtml(fixes, 6)}<h3>Neutral targets it now hits super effectively</h3>${grpHtml(ses, 6)}
       ${alts.length ? `<h3>Other ${esc(s.c.type)} moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
@@ -500,6 +525,7 @@ function init() {
     if (m) { S.pin = [...S.pin.filter(k => k !== m.key), m.key]; e.target.value = ''; render(); }
   });
   $('mon').addEventListener('change', e => { if (setMon(e.target.value)) render(); });
+  $('target').addEventListener('change', e => { const t = byName.get(key(e.target.value)); if (t && t.n !== S.target) { S.target = t.n; render(); } });
   $('mode').addEventListener('change', e => { S.mode = e.target.value; S.pin = []; render(); });
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });

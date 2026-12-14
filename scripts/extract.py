@@ -158,7 +158,8 @@ for a, b in zip(starts, starts[1:]):
                       ('U', 'failIfTargetNotAttackingCondition'), ('J', 'target.turnData.acted ? 1 : 2'),
                       ('n', '.target(MoveTarget.ALL_NEAR_ENEMIES)'), ('N', '.target(MoveTarget.ALL_NEAR_OTHERS)'),
                       ('Q', 'i => i.isTransferable).length > 0 ? 1.5'), ('L', '.attr(LeechSeedAttr)'),
-                      ('V', '.attr(TurnDamagedDoublePowerAttr)')):
+                      ('V', '.attr(TurnDamagedDoublePowerAttr)'), ('Y', '.attr(DefDefAttr)'),
+                      ('W', '.attr(ShellSideArmCategoryAttr)')):
         if pat is True or (isinstance(pat, str) and pat in chunk):
             fl += flag
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
