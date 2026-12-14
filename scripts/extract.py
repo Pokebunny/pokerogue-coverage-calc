@@ -389,10 +389,40 @@ gym = set().union(*(finals(s) for s in gym)) if gym else set()
 for m in mons:
     m['b'] = (1 if m['id'] in e4 or m['id'] == 'ETERNATUS' else 0) | (2 if m['id'] in gym and m['fe'] else 0)
 
+# ---- how long a stat boost lasts in wild battles ------------------------------
+def boost_wild():
+    """Expected attacks a boost gets after setting up in a wild battle, before PokeRogue resets it
+    (a trainer battle, a mystery encounter or a new biome; switching and fainting are left out).
+    Averaged over biomes and over the wave of the biome you set up on."""
+    chances = [int(c) for f in sorted((SRC / 'data/balance/biomes').glob('*.ts'))
+               for c in re.findall(r'trainerChance:\s*(\d+)', f.read_text())]
+    const = (SRC / 'constants.ts').read_text()
+    num = lambda k: int(re.search(k + r'\s*=\s*(\d+)', const).group(1))
+    base, step, top = num('BASE_MYSTERY_ENCOUNTER_SPAWN_WEIGHT'), num('WEIGHT_INCREMENT_ON_SPAWN_MISS'), num('MYSTERY_ENCOUNTER_SPAWN_MAX_WEIGHT')
+    gap, alive = 0.0, 1.0  # mystery encounters: the chance rises after each miss; long-run gap in waves
+    for k in range(1, 1000):
+        h = min(1.0, (base + step * (k - 1)) / top)
+        gap += k * alive * h
+        alive *= 1 - h
+    dbl = int(re.search(r'doubleChance = new NumberHolder\(newWaveIndex % 10 === 0 \? \d+ : (\d+)\)',
+                        (SRC / 'battle-scene.ts').read_text()).group(1))
+    wild, boss = 1 + 1 / dbl, 2.5  # a second attack in double battles; X0 bosses have 2-3 health bars
+    vals = []
+    for c in chances:
+        q = 1 / c if c else 0
+        for s in range(1, 10):  # set up on wave X1..X9
+            tot, alive = wild, 1.0
+            for w in range(s + 1, 10):
+                alive *= (1 - q) * (1 - 1 / gap)
+                tot += alive * wild
+            vals.append(tot + alive * (2 / 3) * boss)  # every third X0 is a gym battle instead of a boss
+    return round(sum(vals) / len(vals), 2)
+
+
 OUT.parent.mkdir(parents=True, exist_ok=True)
 rev = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cs'], capture_output=True, text=True).stdout.split()
 data = dict(source=dict(commit=rev[0], date=rev[1]) if len(rev) == 2 else {}, types=TYPES, chart=chart, moves=[moves[m] for m in move_ids], tmTier={move_index[k]: v for k, v in tm_tier.items() if k in move_index},
-            mons=mons)
+            boostWild=boost_wild(), mons=mons)
 OUT.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))
 print(f'{len(moves)} moves, {len(mons)} Pokémon/forms ({sum(m["fe"] for m in mons)} fully evolved), '
       f'{sum(1 for m in mons if m["b"] & 1)} E4/champion, {sum(1 for m in mons if m["b"] & 2)} gym, {OUT.stat().st_size} bytes')

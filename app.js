@@ -34,7 +34,7 @@ const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
 let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000;
-const DEF = {boost:'4',target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
@@ -191,7 +191,7 @@ function ctx() {
   if (A.has('Gorilla Tactics') || A.has('Hustle')) at *= 1.5;
   // frail: how much a hit taken first hurts, from base HP × defenses against the median (0.5 to 1.5)
   const frail = m ? Math.max(0.5, Math.min(1.5, MED_BULK / (m.hp * (m.df + m.sd)))) : 1;
-  const sp = m ? m.sp : MED_SP, T = +S.boost || 4;
+  const sp = m ? m.sp : MED_SP, T = boostAttacks();
   // Speed value of a stage change against one target, and averaged over the targets
   const spd = (st, r) => st ? 1 + 0.3 * frail * (pFirst(sp * stageMult(st), r.m.sp ?? MED_SP) - pFirst(sp, r.m.sp ?? MED_SP)) : 1;
   const R = rowsFor(), W = R.reduce((t, r) => t + r.w, 0), memo = {};
@@ -357,6 +357,19 @@ function movePool(C) {
   }
   return g;
 }
+// How many attacks your stat changes get before PokeRogue resets them (switching and fainting aside).
+// Wild: until the next trainer battle, mystery encounter or biome, worked out by the extractor from
+// the encounter rules. A trainer battle: the rest of the team, ~1.2 attacks a Pokémon, set up on the
+// lead (Elite Four and Champion teams have 6; gym teams 2 to 6, 4.8 on average). One target: a boss,
+// one attack per health bar: 3 at level 100, 4 with a base stat total of 670+.
+const bst = m => m.hp + m.at + m.df + m.sa + m.sd + m.sp;
+function boostAttacks() {
+  if (S.pool === 'e4') return 7.2;
+  if (S.pool === 'gym') return 5.8;
+  if (S.pool === 'one') { const t = byName.get(key(S.target)) || byName.get(key(DEF.target)); return bst(t) >= 670 ? 4 : 3; }
+  return D.boostWild || 4.4;
+}
+const boostWhy = () => S.pool === 'e4' || S.pool === 'gym' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
 // One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
 const trainerLike = () => S.pool === 'e4' || S.pool === 'gym' || S.pool === 'one';
 const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
@@ -491,7 +504,7 @@ function renderControls(C) {
   $('ab').value = abl.includes(S.ab) ? S.ab : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
-  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'boost']) $(id).value = S[id];
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).value = S[id];
   $('defpas').checked = S.defpas;
   $('tgtbox').hidden = S.pool !== 'one';
   const t = byName.get(key(S.target)) || byName.get(key(DEF.target));
@@ -528,7 +541,7 @@ function render() {
     const alts = R.singles.filter(x => x.c.cat === 2 && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>
-      <p class="note">Counted as lasting about ${C.T} more attacks, after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? ', plus some bulk' : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
+      <p class="note">Counted as lasting about ${+C.T.toFixed(1)} more attacks (${boostWhy()}), after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? ', plus some bulk' : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
       ${alts.length ? `<h3>Other boosting moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
   else {
@@ -556,6 +569,7 @@ function setMon(name) {
 }
 
 function init() {
+  $('bw').textContent = +(D.boostWild || 4.4).toFixed(1);
   $('ver').textContent = D.source.commit ? `at commit ${D.source.commit} (${D.source.date})` : '';
   $('stab').innerHTML = ORDER.map(t => `<button class="chip" data-t="${t}" style="--c:${COL[t]}" aria-pressed="false">${t}</button>`).join('');
   $('src').innerHTML = SOURCES.map(([k, l]) => `<button class="chip" data-t="${k}" style="--c:var(--red)" aria-pressed="false">${l}</button>`).join('');
@@ -584,7 +598,7 @@ function init() {
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
-  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'boost']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
   render();
 }
 
