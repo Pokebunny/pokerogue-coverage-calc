@@ -245,7 +245,9 @@ function eff(mv, C) {
   const st = (mv.sts || []).filter(() => !(mv.mch > 0 && C.A.has('Sheer Force')))
     .map(([kinds, c]) => [kinds, Math.min(1, c / 100 * (mv.mch > 0 && C.A.has('Serene Grace') ? 2 : 1))]);
   const se = sideEffects(mv, C);
-  const sl = C.A.has('Skill Link'), hf = hitFactor(mv, acc / 100, sl);
+  // A miss wastes the turn and gives the target a free hit, so it costs more than the damage it skips:
+  // on top of expected hits, the chance the first hit lands counts again at power 0.5 (70% -> 0.59 overall).
+  const sl = C.A.has('Skill Link'), hf = hitFactor(mv, acc / 100, sl) * Math.min(1, acc / 100) ** 0.5;
   // ng: gain against a target with No Guard, which makes every move hit it too
   return {...mv, type, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, ng: hf > 0 ? hitFactor(mv, 1, sl) / hf : 1,
     k: mv.power / 80 * pm * crit * hf * stat * se.x};
