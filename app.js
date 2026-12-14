@@ -22,6 +22,7 @@ const AB_SAFE = {Limber: ['par'], Insomnia: ['slp'], 'Vital Spirit': ['slp'], 'S
   'Magma Armor': ['frz'], 'Water Veil': ['brn'], 'Water Bubble': ['brn'], 'Thermal Exchange': ['brn'], 'Own Tempo': ['conf'], 'Inner Focus': ['flinch'],
   Comatose: NONVOL, 'Purifying Salt': NONVOL, 'Shield Dust': [...NONVOL, 'conf', 'flinch']};
 const PRIO_BLOCK = new Set(['Queenly Majesty', 'Dazzling', 'Armor Tail']);
+const UNIGNORABLE = new Set(['Comatose', 'Liquid Ooze', 'No Guard', 'Magic Guard']);
 const SOURCES = [['L','Level-up'],['T','TM'],['E','Egg move'],['R','Rare egg move']];
 const TIERS = ['Common','Great','Ultra'];
 
@@ -32,7 +33,7 @@ const tag = (t, txt) => `<span class="tag" style="background:${COL[t]}">${esc(tx
 const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
-let T, CH, MOVES, TMT, mons, byName, MED_SP = 80;
+let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000;
 const DEF = {crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
@@ -55,7 +56,7 @@ function powerLabel(m) {
   if (m.gen) return '';
   if (m.fl.includes('I')) return Array.from({length: m.hits}, (_, k) => m.power * (k + 1)).join('/');
   return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '')
-    + (m.fl.includes('j') ? ` (${m.power * 2} 30% of the time)` : '') + (m.fl.includes('o') ? ` (${Math.round(m.power * 4 / 3)} if super effective)` : '');
+    + (m.fl.includes('j') ? ` (${m.power * 2} 30% of the time)` : '') + (m.fl.includes('Q') ? ` (${Math.round(m.power * 1.5)} vs a held item)` : '') + (m.fl.includes('o') ? ` (${Math.round(m.power * 4 / 3)} if super effective)` : '');
 }
 function drawbacks(m) {
   const fl = m.fl, out = [];
@@ -63,6 +64,8 @@ function drawbacks(m) {
   if (fl.includes('Z')) out.push('locks in, then confuses');
   if (m.pri) out.push(`${m.pri > 0 ? '+' : '−'}${Math.abs(m.pri)} priority${m.pw === 0.5 ? ' at full HP' : ''}`);
   if (fl.includes('J')) out.push('doubles if you move first');
+  if (fl.includes('V')) out.push('doubles if the target hit you first');
+  if (fl.includes('L')) out.push('seeds the target');
   if (m.drain) out.push(`heals ${Math.round(m.drain * 100)}% of damage`);
   for (const [kinds, c] of m.st || []) out.push(`${Math.round(c * 100)}% ${kinds.map(k => STATUS_NAME[k]).join('/')}`);
   out.push(...(m.fx || []));
@@ -163,7 +166,9 @@ function ctx() {
   const sa = m ? m.sa : 100;
   if (A.has('Huge Power') || A.has('Pure Power')) at *= 2;
   if (A.has('Gorilla Tactics') || A.has('Hustle')) at *= 1.5;
-  return {m, A, at, sa, df: m ? m.df : 100, sp: m ? m.sp : MED_SP, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
+  // frail: how much a hit taken first hurts, from base HP × defenses against the median (0.5 to 1.5)
+  const frail = m ? Math.max(0.5, Math.min(1.5, MED_BULK / (m.hp * (m.df + m.sd)))) : 1;
+  return {m, A, at, sa, frail, df: m ? m.df : 100, sp: m ? m.sp : MED_SP, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
 }
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
@@ -182,6 +187,8 @@ function eff(mv, C) {
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
   const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
   if (mv.fl.includes('j')) pm *= 1.3;
+  // Knock Off: most targets hold an item, and trainer teams nearly always do
+  if (mv.fl.includes('Q')) pm *= S.pool === 'e4' || S.pool === 'gym' ? 1.5 : 1.4;
   // Crits: chance by stage is 1/24, 1/8, 1/2, then always; ×1.5 damage, ×2.25 with Sniper.
   const stage = (mv.fl.includes('x') ? 1 : 0) + (+S.crit || 0) + (C.A.has('Super Luck') ? 1 : 0);
   const pc = mv.fl.includes('q') ? 1 : [1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, stage)];
@@ -237,15 +244,23 @@ const pFirst = (a, b) => 1 / (1 + Math.exp(-(a - b) / 8));
 // Per-target value beyond type effectiveness: speed-dependent effects, draining, statuses, crit blocks.
 // Kept apart from mult() so "walled" stays a statement about type matchups.
 function extra(e, r, C) {
-  const abs = C.mold || e.fl.includes('M') ? r.abs.filter(a => a === 'Comatose' || a === 'Liquid Ooze' || a === 'No Guard') : r.abs;
+  const abs = C.mold || e.fl.includes('M') ? r.abs.filter(a => UNIGNORABLE.has(a)) : r.abs;
   let x = 1;
   if (e.ng > 1 && abs.includes('No Guard')) x *= e.ng;
   if (e.crit && (abs.includes('Battle Armor') || abs.includes('Shell Armor'))) x /= e.crit;
-  const pf0 = pFirst(C.sp, r.m.sp ?? MED_SP), pf = (e.pw || 0) + (1 - (e.pw || 0)) * pf0;
+  const pf0 = pFirst(C.sp, r.m.sp ?? MED_SP), pf = e.pri < 0 ? 0 : (e.pw || 0) + (1 - (e.pw || 0)) * pf0;
   if (e.fl.includes('J')) x *= 1 + pf;
+  // Avalanche / Revenge move last, and double when the target attacked you, which it usually does
+  if (e.fl.includes('V')) x *= 1.75;
   if (S.draw !== 'on') return x;
-  // Priority is worth the most against targets that would otherwise move first.
-  if (e.pw) x *= 1 + 0.3 * e.pw * (1 - pf0);
+  // Priority is worth the most against targets that would otherwise move first, and moving last
+  // costs the most against ones you'd outspeed; both matter more the frailer you are.
+  if (e.pw) x *= 1 + 0.3 * e.pw * (1 - pf0) * C.frail;
+  if (e.pri < 0) x *= 1 - 0.3 * pf0 * C.frail;
+  // Leech Seed (Sappy Seed): ⅛ of the target's HP a turn, to you. Grass is immune, Magic Guard
+  // blocks it, Liquid Ooze turns the healing into damage.
+  if (e.fl.includes('L') && !r.m.t.includes('Grass') && !abs.includes('Magic Guard'))
+    x *= abs.includes('Liquid Ooze') ? (C.A.has('Magic Guard') ? 1.2 : 0.96) : 1.4;
   if (e.drain) {
     if (abs.includes('Liquid Ooze')) x *= C.A.has('Magic Guard') ? 1 : Math.max(0.1, 1 - 1.2 * e.drain);
     else x *= 1 + e.drain;
@@ -515,6 +530,8 @@ let D;
   byName = new Map(mons.map(m => [key(m.n), m]));
   const sps = mons.filter(m => m.fe).map(m => m.sp).sort((a, b) => a - b);
   MED_SP = sps[sps.length >> 1] || 80;
+  const bulk = mons.filter(m => m.fe).map(m => m.hp * (m.df + m.sd)).sort((a, b) => a - b);
+  MED_BULK = bulk[bulk.length >> 1] || 14000;
   if (!byName.has(key(S.mon || '')) && S.mode === 'learn') { setMon(DEF.mon); }
   init();
 })();

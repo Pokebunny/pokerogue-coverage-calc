@@ -156,7 +156,9 @@ for a, b in zip(starts, starts[1:]):
                       ('o', 'getAttackTypeEffectiveness(move.type, { source: user }) >= 2 ? 4 / 3'),
                       ('E', '.attr(HpPowerAttr'), ('G', 'failIfNoTargetHeldItemsCondition'),
                       ('U', 'failIfTargetNotAttackingCondition'), ('J', 'target.turnData.acted ? 1 : 2'),
-                      ('n', '.target(MoveTarget.ALL_NEAR_ENEMIES)'), ('N', '.target(MoveTarget.ALL_NEAR_OTHERS)')):
+                      ('n', '.target(MoveTarget.ALL_NEAR_ENEMIES)'), ('N', '.target(MoveTarget.ALL_NEAR_OTHERS)'),
+                      ('Q', 'i => i.isTransferable).length > 0 ? 1.5'), ('L', '.attr(LeechSeedAttr)'),
+                      ('V', '.attr(TurnDamagedDoublePowerAttr)')):
         if pat is True or (isinstance(pat, str) and pat in chunk):
             fl += flag
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
@@ -267,7 +269,7 @@ def form_attrs(txt):
                                      enum_val(field(txt, 'type2'), 'PokemonType')) if t in TYPE_IDX],
         abilities=[ability_name(enum_val(field(txt, k), 'AbilityId')) for k in ('ability1', 'ability2', 'abilityHidden')],
         atk=int(field(txt, 'baseAtk')), spa=int(field(txt, 'baseSpatk')), df=int(field(txt, 'baseDef')),
-        spd=int(field(txt, 'baseSpd')))
+        spd=int(field(txt, 'baseSpd')), hp=int(field(txt, 'baseHp')), sdf=int(field(txt, 'baseSpdef')))
 
 
 SRC_ORDER = {'L': 0, 'T': 1, 'E': 2, 'R': 3}
@@ -298,7 +300,7 @@ for sid, d in species.items():
         else:
             passive = enum_val(passive, 'AbilityId') or ''
         passive = ability_name(passive)
-        sig = (sid, tuple(attrs['types']), tuple(attrs['abilities']), passive, attrs['atk'], attrs['spa'], attrs['df'], attrs['spd'])
+        sig = (sid, tuple(attrs['types']), tuple(attrs['abilities']), passive, attrs['atk'], attrs['spa'], attrs['df'], attrs['spd'], attrs['hp'], attrs['sdf'])
         if sig in seen:
             continue
         seen.add(sig)
@@ -320,7 +322,7 @@ for sid, d in species.items():
         fname = fi[1] if fi else ''
         label = sname if not fname or fk == '' or fname.lower() == 'normal' else f'{sname} ({fname})'
         mons.append(dict(
-            n=label, id=sid, t=attrs['types'], a=attrs['abilities'], p=passive, at=attrs['atk'], sa=attrs['spa'], df=attrs['df'], sp=attrs['spd'],
+            n=label, id=sid, t=attrs['types'], a=attrs['abilities'], p=passive, at=attrs['atk'], sa=attrs['spa'], df=attrs['df'], sp=attrs['spd'], hp=attrs['hp'], sd=attrs['sdf'],
             fe=0 if d['evos'] else 1,
             l=[[move_index[m], s + (str(lv) if lv else '')] for m, (s, lv) in sorted(learn.items(), key=lambda x: move_index[x[0]])]))
 
