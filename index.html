@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeRogue STAB coverage</title>
+<meta name="claude:search" content="A coverage move planner for PokeRogue: pick a Pokémon and it ranks the moves it can actually learn (level-up, TM, egg and rare egg moves) by how much damage they add on top of its STAB moves, weighting the targets STAB is resisted by. Shows best full movesets, which Pokémon still wall you, and can score against Elite Four and Champion teams. Like a type coverage checker or moveset builder.">
+<meta name="description" content="Find the coverage moves that best complement a Pokémon's STAB in PokeRogue.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141016);--ink:light-dark(#18141a,#f2eef3);--mute:light-dark(#5d5662,#aaa2ae);--line:light-dark(#e4dfe6,#2c2530);--panel:light-dark(#f6f3f7,#1d1820);--red:#d8321e;--redd:light-dark(#b02716,#e04a35);--good:light-dark(#18794e,#4cc38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,36px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--red);color:#fff;padding-block:20px 18px}
+h1{font:700 clamp(30px,5vw,46px)/1.05 "Pixelify Sans",Inter,sans-serif;margin:0 0 6px}
+header p{margin:0;max-width:70ch;color:#ffe9e5}
+h2{font:700 24px/1.15 "Pixelify Sans",Inter,sans-serif;margin:0 0 4px}
+h3{font-size:16px;margin:16px 0 8px}
+.sub{color:var(--mute);margin:0 0 14px;font-size:15px}
+.note{font-size:14px;color:var(--mute);max-width:80ch}
+label.f,.f{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+input,select{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+input[type=checkbox]{width:20px;min-height:20px;margin:0;accent-color:var(--red)}
+label.cb{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
+:focus-visible{outline:3px solid var(--redd);outline-offset:2px}
+.ctl{background:var(--panel);border-bottom:1px solid var(--line)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:18px 28px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 18px;margin-top:16px}
+.opts .wide{grid-column:1/-1}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{--c:#888;font:600 14px Inter,sans-serif;min-height:40px;padding:6px 12px;border-radius:999px;border:2px solid var(--c);background:transparent;color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--c);color:#fff;text-shadow:0 1px 1px #0006}
+.mv{display:inline-flex;align-items:center;gap:2px;border-radius:999px;background:var(--c);color:#fff;font:600 14px Inter,sans-serif;padding:3px 3px 3px 12px;text-shadow:0 1px 1px #0006}
+.mv small{font-weight:500;opacity:.85;margin-left:5px}
+.mv button{border:0;background:#0003;color:#fff;border-radius:50%;width:32px;height:32px;font:600 16px Inter,sans-serif;cursor:pointer;margin-left:4px}
+#moveset{min-height:44px;align-items:center;margin-bottom:8px}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.stat{display:flex;height:30px;border-radius:6px;overflow:hidden;margin:6px 0 4px;background:var(--line)}
+.stat span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mute)}
+.legend b{color:var(--ink)}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rank{display:grid;gap:4px;margin-top:16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px;border-radius:8px;border:2px solid transparent}
+.row:hover{background:var(--panel)}
+.row.on{border-color:var(--ink);background:var(--panel)}
+.row>button:first-child{display:grid;grid-template-columns:10em minmax(0,1fr) 4.2em;align-items:center;gap:4px 10px;padding:6px 4px 6px 8px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;width:100%}
+.nm{font-weight:600;font-size:15px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.track{height:22px;border-radius:5px;background:var(--line);overflow:hidden;position:relative}
+.track i{position:absolute;inset:0 auto 0 0;border-radius:5px}
+.pct{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.row small{grid-column:1/-1;color:var(--mute);font-size:13px}
+.add{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:600 20px/1 Inter,sans-serif;cursor:pointer}
+.add:hover{border-color:var(--ink)}
+.det{background:var(--panel);border-radius:12px;padding:18px;align-self:start}
+.big{display:flex;gap:22px;flex-wrap:wrap;margin:10px 0 14px}
+.big div{font-size:14px;color:var(--mute)}
+.big b{display:block;font:700 32px/1.1 Inter,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.big b.g{color:var(--good)}
+.grp{margin:0 0 10px;font-size:14px}
+.grp .tt{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-weight:600;margin-bottom:2px}
+.grp p{margin:0;color:var(--mute)}
+.tag{font:600 12px Inter,sans-serif;color:#fff;padding:2px 7px;border-radius:5px;text-shadow:0 1px 1px #0006;white-space:nowrap}
+.sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.set{border:2px solid var(--line);border-radius:12px;padding:12px 14px}
+.set .tags{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 8px}
+.set .n{font:700 24px/1.1 Inter,sans-serif}
+.set .n small{font:500 14px Inter,sans-serif;color:var(--mute)}
+.walls{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 24px}
+.btn{font:600 14px Inter,sans-serif;min-height:40px;padding:6px 12px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+footer{border-top:1px solid var(--line)}
+footer a{color:inherit}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>PokeRogue STAB coverage</h1>
+<p>Pick a Pokémon. Its best STAB moves go in the moveset first, then every move it can learn is scored on what STAB leaves unanswered, so hitting the Pokémon that resist your STAB counts the most.</p>
+</div></header>
+
+<section class="band ctl"><div class="wrap">
+<div class="top">
+<div>
+<label class="f" for="mon">Pokémon</label>
+<input id="mon" list="monlist" placeholder="Type a name, e.g. Garchomp" autocomplete="off">
+<datalist id="monlist"></datalist>
+<p class="note" id="monnote" style="margin:6px 0 0"></p>
+</div>
+<div>
+<span class="f">Moveset</span>
+<div class="chips" id="moveset"></div>
+<label class="f" for="add" hidden>Add a move</label>
+<input id="add" list="addlist" placeholder="Add a move it already has" autocomplete="off">
+<datalist id="addlist"></datalist>
+</div>
+</div>
+<div class="opts">
+<div><label class="f" for="mode">Suggest</label>
+<select id="mode"><option value="learn">Moves it can learn</option><option value="any">Any type (generic 80 power)</option></select></div>
+<div id="srcbox"><span class="f">Learned by</span><div class="chips" id="src"></div></div>
+<div><label class="f" for="ab">Your ability</label><select id="ab"></select>
+<label class="cb"><input type="checkbox" id="pas"><span id="paslbl">Passive unlocked</span></label></div>
+<div><label class="f" for="pool">Score against</label>
+<select id="pool"><option value="fe">Fully evolved Pokémon</option><option value="all">All Pokémon and forms</option><option value="e4">Elite Four and Champion teams</option><option value="gym">Gym leader teams (evolved)</option><option value="combo">Every type combo once</option></select></div>
+</div>
+<details id="more"><summary>More options</summary>
+<div class="opts" style="margin-top:4px">
+<div class="wide"><span class="f">STAB types</span><div class="chips" id="stab"></div></div>
+<div><label class="f" for="cat">Attacks with</label>
+<select id="cat"><option value="auto">Either, weighted by its stats</option><option value="phys">Physical moves only</option><option value="spec">Special moves only</option></select></div>
+<div><label class="f" for="defab">Their abilities</label>
+<select id="defab"><option value="reg">Regular abilities</option><option value="hid">Regular and hidden</option><option value="off">Ignore abilities</option></select>
+<label class="cb"><input type="checkbox" id="defpas">Their passives too</label></div>
+<div><label class="f" for="k">Suggest sets of</label>
+<select id="k"><option value="auto">Fill to 4 moves</option><option value="1">1 move</option><option value="2">2 moves</option><option value="3">3 moves</option></select></div>
+<div id="sigbox"><label class="f" for="sig">Signature moves</label>
+<select id="sig"><option value="off">Leave out</option><option value="on">Freeze-Dry, Thousand Arrows, Flying Press</option></select></div>
+</div>
+</details>
+</div></section>
+
+<section class="band"><div class="wrap main">
+<div>
+<h2>Best next coverage move</h2>
+<p class="sub" id="nowline">Loading Pokémon data…</p>
+<div class="stat" id="nowbar"></div>
+<div class="legend" id="nowleg"></div>
+<div class="rank" id="rank"></div>
+</div>
+<div class="det" id="det"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2 id="setsh">Best full movesets</h2>
+<p class="sub">Every combination of the moves above (the best of each type), added to your current moveset.</p>
+<div class="sets" id="sets"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>What still walls you</h2>
+<p class="sub" id="wallsub"></p>
+<div class="walls" id="walls"></div>
+</div></section>
+
+<footer class="band"><div class="wrap note">
+<p><b>How the score works.</b> Each move gets a damage estimate against each target: power × accuracy × hits × your attacking stat (relative to your better one) × STAB (×1.5, or ×2 with Adaptability) × type effectiveness, adjusted for both sides' abilities. Charging and recharging moves count at half. Against each target you use your hardest-hitting move, and the score is the average of log₂ of that hit, with immunities floored at ⅛ of a neutral 80-power hit. That log scale is what makes coverage against STAB-resistant targets count most: turning a resisted STAB hit into a neutral one is worth about as much as upgrading neutral STAB to super effective. A target with several possible abilities is split evenly between them. "Walled" means your best hit is under ×1 after STAB and abilities, whatever its power.</p>
+<p>Not modelled: Tera, weather, terrain, items, stat stages, natures, crits, and moves whose power or type depends on the situation (those with a nominal power are marked "varies"). Data is read from PokeRogue's source code <span id="ver"></span> (<a href="https://github.com/pagefaultgames/pokerogue">pagefaultgames/pokerogue</a>, AGPL-3.0). This is a fan tool, not affiliated with PokeRogue.</p>
+</div></footer>
+<script src="app.js"></script>
+</body>
+</html>

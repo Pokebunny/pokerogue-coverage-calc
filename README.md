@@ -1,1 +1,51 @@
-# pokerogue-coverage-calc
+# PokeRogue STAB coverage
+
+A coverage move planner for [PokeRogue](https://pokerogue.net). Most coverage
+calculators treat every move type the same. This one assumes your Pokémon's
+best STAB moves are already in the moveset and ranks the moves it can
+actually learn (level-up, TM, egg and rare egg moves) by how much damage they
+add on top. That way, hitting the Pokémon that resist your STAB counts the most.
+
+## How it scores
+
+Each move gets a damage estimate against each target: power × accuracy × hits ×
+the attacking stat it uses × STAB × type effectiveness. Both sides' abilities
+are taken into account (Levitate, Flash Fire, Thick Fat, Filter, Adaptability,
+Pixilate, Technician, Tinted Lens and so on), and your passive can be added.
+Against each target you use your hardest-hitting move. The score is the
+average of log₂ of that hit, so turning a resisted STAB hit into a neutral one
+counts about as much as upgrading neutral STAB to super effective. The page
+footer has the details and lists what isn't modelled.
+
+Targets can be every fully evolved Pokémon, every Pokémon and form, the Elite
+Four and Champion teams, gym leader teams, or each type combo once.
+
+## Data
+
+`data/pokerogue.json` is generated from PokeRogue's source code by
+`scripts/extract.py`. The script reads the TypeScript as text and never runs it.
+A GitHub Action (`.github/workflows/update-data.yml`) regenerates the file
+every Monday and commits it if anything changed. You can also run it by hand
+from the Actions tab.
+
+To regenerate it locally:
+
+```sh
+git clone --depth 1 https://github.com/pagefaultgames/pokerogue ../pokerogue
+git clone --depth 1 --filter=blob:none --sparse https://github.com/pagefaultgames/pokerogue-locales ../locales
+git -C ../locales sparse-checkout set en
+python3 scripts/extract.py ../pokerogue ../locales data/pokerogue.json
+```
+
+## Running it
+
+It's a static site: `index.html`, `app.js` and the data file. Serve the folder
+with something like `python3 -m http.server` and open http://localhost:8000.
+Opening `index.html` directly from disk won't load the data. GitHub Pages
+serves it as-is.
+
+## License
+
+AGPL-3.0, the same as PokeRogue, whose data this is built from. This is a fan
+tool and isn't affiliated with PokeRogue or Pagefault Games. Pokémon is © Nintendo,
+Game Freak and The Pokémon Company.

@@ -1,0 +1,332 @@
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const COL = {Normal:'#9fa19f',Fire:'#e62829',Water:'#2980ef',Electric:'#e0ac00',Grass:'#3fa129',Ice:'#3dc7ef',Fighting:'#ff8000',Poison:'#9141cb',Ground:'#915121',Flying:'#81b9ef',Psychic:'#ef4179',Bug:'#91a119',Rock:'#afa981',Ghost:'#704170',Dragon:'#5060e1',Dark:'#624d4e',Steel:'#60a1b8',Fairy:'#ef70ef'};
+const ORDER = ['Normal','Fire','Water','Electric','Grass','Ice','Fighting','Poison','Ground','Flying','Psychic','Bug','Rock','Ghost','Dragon','Dark','Steel','Fairy'];
+// Defender abilities
+const IMM = {Levitate:'Ground','Earth Eater':'Ground','Flash Fire':'Fire','Well-Baked Body':'Fire','Water Absorb':'Water','Storm Drain':'Water','Dry Skin':'Water','Volt Absorb':'Electric','Lightning Rod':'Electric','Motor Drive':'Electric','Sap Sipper':'Grass'};
+const HALF = {'Thick Fat':['Fire','Ice'],Heatproof:['Fire'],'Water Bubble':['Fire'],'Purifying Salt':['Ghost']};
+const FILTER = new Set(['Filter','Solid Rock','Prism Armor']);
+// Attacker abilities
+const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
+const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric'};
+const TYPEBOOST = {'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
+const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
+const ATK_ABILITIES = ['Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
+const SOURCES = [['L','Level-up'],['T','TM'],['E','Egg move'],['R','Rare egg move']];
+const TIERS = ['Common','Great','Ultra'];
+
+const f = x => Math.log2(Math.max(x, 0.125));
+const fmt = g => { const p = (2 ** g - 1) * 100; return p < 0.05 ? '0%' : '+' + (p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; };
+const n = x => Math.round(x);
+const tag = (t, txt) => `<span class="tag" style="background:${COL[t]}">${esc(txt ?? t)}</span>`;
+const norm = s => (s || '').replace(/’/g, "'");
+
+let T, CH, MOVES, TMT, mons, byName;
+const DEF = {mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+let S = {...DEF};
+try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
+let sel = null;
+
+function mkMove(i, src) {
+  const [name, ti, cat, power, acc, hits, fl] = MOVES[i];
+  return {key: 'm' + i, i, name, type: T[ti], cat, power, acc, hits, fl, src};
+}
+function srcLabel(m) {
+  const s = m.src || '';
+  if (!s) return '';
+  if (s[0] === 'L') { const lv = s.slice(1); return lv === 'Evo' ? 'Evolution move' : lv === 'Relearn' ? 'Relearn only' : 'Lv ' + lv; }
+  if (s === 'T') return 'TM' + (TMT[m.i] != null ? ' (' + TIERS[TMT[m.i]] + ')' : '');
+  return s === 'E' ? 'Egg move' : 'Rare egg move';
+}
+function moveInfo(m) {
+  return [m.gen ? '' : m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : ''),
+    m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special', m.fl.includes('C') ? 'charges' : m.fl.includes('R') ? 'recharges' : '', srcLabel(m)].filter(Boolean).join(' · ');
+}
+
+function ctx() {
+  const m = byName.get((S.mon || '').toLowerCase()) || null;
+  const A = new Set([S.ab, S.pas && m ? m.p : ''].filter(Boolean));
+  let at = m ? m.at : 100;
+  const sa = m ? m.sa : 100;
+  if (A.has('Huge Power') || A.has('Pure Power')) at *= 2;
+  if (A.has('Gorilla Tactics') || A.has('Hustle')) at *= 1.5;
+  return {m, A, at, sa, df: m ? m.df : 100, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
+}
+
+// Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
+function eff(mv, C) {
+  let type = mv.type, pm = 1, hits = mv.hits, acc = mv.acc;
+  for (const a of C.A) if (ATE[a] && type === 'Normal') { type = ATE[a]; pm *= 1.2; }
+  if (C.A.has('Liquid Voice') && mv.fl.includes('d')) type = 'Water';
+  if (C.A.has('Technician') && mv.power <= 60) pm *= 1.5;
+  for (const a of C.A) {
+    const fb = FLAGBOOST[a]; if (fb && mv.fl.includes(fb[0])) pm *= fb[1];
+    const tb = TYPEBOOST[a]; if (tb && tb[0] === type) pm *= tb[1];
+  }
+  if (C.A.has('Skill Link') && hits === 3.1) hits = 5;
+  if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
+  const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
+  const pen = mv.fl.includes('C') || mv.fl.includes('R') ? 0.5 : 1;
+  const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
+  return {...mv, type, stab, k: mv.power / 80 * pm * acc / 100 * hits * stat * pen};
+}
+
+// Type-level multiplier against one target: effectiveness × STAB × both sides' abilities.
+function mult(e, types, abs, C) {
+  let te = 1;
+  for (const d of types) {
+    let x = CH[d][e.type];
+    if (e.fl.includes('F') && d === 'Water') x = 2;
+    if (e.fl.includes('A') && d === 'Flying') x = 1;
+    if (e.fl.includes('P')) x *= CH[d].Flying;
+    if (d === 'Ghost' && (e.type === 'Normal' || e.type === 'Fighting') && (C.A.has('Scrappy') || C.A.has("Mind's Eye"))) x = 1;
+    te *= x;
+  }
+  let x = te * e.stab;
+  if (C.A.has('Tinted Lens') && te > 0 && te < 1) x *= 2;
+  if (!C.mold && !e.fl.includes('M')) for (const ab of abs) {
+    if (ab === 'Wonder Guard' && te <= 1) return 0;
+    if (IMM[ab] === e.type && !(ab === 'Levitate' && e.fl.includes('A'))) return 0;
+    if ((ab === 'Bulletproof' && e.fl.includes('B')) || (ab === 'Soundproof' && e.fl.includes('d')) || (ab === 'Wind Rider' && e.fl.includes('w'))) return 0;
+    if (HALF[ab] && HALF[ab].includes(e.type)) x *= 0.5;
+    if (ab === 'Dry Skin' && e.type === 'Fire') x *= 1.25;
+    if (ab === 'Fluffy') { if (e.type === 'Fire') x *= 2; if (e.fl.includes('c')) x *= 0.5; }
+    if (ab === 'Ice Scales' && e.cat === 1) x *= 0.5;
+    if (ab === 'Fur Coat' && e.cat === 0) x *= 0.5;
+    if (ab === 'Punk Rock' && e.fl.includes('d')) x *= 0.5;
+    if (FILTER.has(ab) && te > 1) x *= 0.75;
+  }
+  return x;
+}
+
+function rowsFor() {
+  if (S.pool === 'combo') {
+    const seen = new Map();
+    for (const m of mons) {
+      const k = [...m.t].sort().join('/');
+      if (!seen.has(k)) seen.set(k, {n: m.t.join('/'), t: m.t, ex: []});
+      if (m.fe) seen.get(k).ex.push(m.n);
+    }
+    return [...seen.values()].map(m => ({m, abs: [], w: 1}));
+  }
+  const pool = S.pool === 'fe' ? mons.filter(m => m.fe) : S.pool === 'e4' ? mons.filter(m => m.b & 1)
+    : S.pool === 'gym' ? mons.filter(m => m.b & 2) : mons;
+  const out = [];
+  for (const m of pool) {
+    const abs = S.defab === 'off' ? [] : [...new Set([m.a[0], m.a[1], S.defab === 'hid' ? m.a[2] : ''].filter(Boolean))];
+    const extra = S.defpas && m.p ? [m.p] : [];
+    if (!abs.length) out.push({m, abs: extra, w: 1});
+    else for (const a of abs) out.push({m, abs: [a, ...extra], w: 1 / abs.length});
+  }
+  return out;
+}
+
+function movePool(C) {
+  if (S.mode === 'learn') return C.m ? C.m.l.filter(([, s]) => S.src.includes(s[0])).map(([i, s]) => mkMove(i, s)) : [];
+  const cat = C.at >= C.sa ? 0 : 1;
+  const g = ORDER.map(t => ({key: 'g' + t, name: t + ' move', type: t, cat, power: 80, acc: 100, hits: 1, fl: '', src: '', gen: 1}));
+  if (S.sig === 'on') for (const nm of ['Freeze-Dry', 'Thousand Arrows', 'Flying Press']) {
+    const i = MOVES.findIndex(x => x[0] === nm); if (i >= 0) g.push(mkMove(i, ''));
+  }
+  return g;
+}
+const catOK = m => S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
+
+function baseMoves(C, pool) {
+  const byKey = new Map(pool.map(m => [m.key, m]));
+  const pinned = S.pin.map(k => byKey.get(k)).filter(Boolean).map(m => eff(m, C));
+  const auto = [];
+  for (const t of S.stab) {
+    if (S.drop.includes(t) || pinned.some(m => m.type === t)) continue;
+    let best = null;
+    for (const m of pool) { const e = eff(m, C); if (e.type === t && catOK(e) && (!best || e.k > best.k)) best = e; }
+    if (best) auto.push({...best, auto: 1});
+  }
+  return [...auto, ...pinned];
+}
+
+function compute() {
+  const C = ctx(), R = rowsFor(), W = R.reduce((s, r) => s + r.w, 0);
+  const pool = movePool(C);
+  const base = baseMoves(C, pool), baseKeys = new Set(base.map(m => m.key));
+  const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m)).map(m => eff(m, C));
+  const N = R.length, bi = new Float64Array(N), bm = new Float64Array(N);
+  R.forEach((r, i) => { for (const m of base) { const x = mult(m, r.m.t, r.abs, C); if (x > bm[i]) bm[i] = x; if (x * m.k > bi[i]) bi[i] = x * m.k; } });
+  const fb = Array.from(bi, f);
+  const ci = cands.map(c => { const a = new Float64Array(N), b = new Float64Array(N); R.forEach((r, i) => { b[i] = mult(c, r.m.t, r.abs, C); a[i] = b[i] * c.k; }); return {a, b}; });
+  const score = J => {
+    let g = 0, fix = 0, se = 0;
+    for (let i = 0; i < N; i++) {
+      let x = bi[i], y = bm[i];
+      for (const j of J) { if (ci[j].a[i] > x) x = ci[j].a[i]; if (ci[j].b[i] > y) y = ci[j].b[i]; }
+      const w = R[i].w;
+      g += w * (f(x) - fb[i]);
+      if (bm[i] < 1 && y >= 1) fix += w;
+      if (bm[i] < 2 && y >= 2) se += w;
+    }
+    return {g: g / W, fix, se};
+  };
+  const singles = cands.map((c, j) => ({j, c, ...score([j])}));
+  // one row per type (its best move), plus moves with their own type rules
+  const best = new Map();
+  for (const s of singles) {
+    const key = /[FAP]/.test(s.c.fl) ? s.c.key : s.c.type;
+    if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
+  }
+  const top = [...best.values()].sort((a, b) => b.g - a.g || b.c.k - a.c.k);
+  let k = S.k === 'auto' ? Math.max(1, 4 - base.length) : +S.k;
+  k = Math.min(k, top.length);
+  const combos = [];
+  const rec = (start, pick) => {
+    if (pick.length === k) { combos.push({ids: pick.map(t => top[t].c), ...score(pick.map(t => top[t].j))}); return; }
+    for (let t = start; t < top.length; t++) rec(t + 1, [...pick, t]);
+  };
+  if (k > 0) rec(0, []);
+  combos.sort((a, b) => b.g - a.g);
+  const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
+  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool,
+    now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
+}
+
+const unit = () => S.pool === 'combo' ? 'type combos' : 'Pokémon';
+function groups(R, keep) {
+  const g = new Map();
+  R.R.forEach((r, i) => {
+    if (!keep(i)) return;
+    const k = r.m.t.join('/');
+    if (!g.has(k)) g.set(k, {types: r.m.t, names: new Set(), w: 0});
+    const G = g.get(k); G.w += r.w;
+    G.names.add(S.pool === 'combo' ? r.m.ex.slice(0, 4).join(', ') + (r.m.ex.length > 4 ? '…' : '') : r.m.n);
+  });
+  return [...g.values()].sort((a, b) => b.w - a.w);
+}
+function grpHtml(list, max) {
+  if (!list.length) return '<p class="note">None.</p>';
+  return list.slice(0, max).map(G => {
+    const nm = [...G.names].filter(Boolean);
+    const c = S.pool === 'combo' ? '' : (n(G.w) > 0 ? n(G.w) : '<1');
+    return `<div class="grp"><div class="tt">${G.types.map(t => tag(t)).join('')}<span style="margin-left:4px">${c}</span></div><p>${esc(nm.slice(0, 8).join(', '))}${nm.length > 8 ? ` and ${nm.length - 8} more` : ''}</p></div>`;
+  }).join('') + (list.length > max ? `<p class="note">…and ${list.length - max} more type combos.</p>` : '');
+}
+const mvTag = m => tag(m.type, m.name);
+
+function renderControls(C) {
+  $('mon').value = S.mon || '';
+  $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa}${C.m.p ? ' · Passive: ' + C.m.p : ''}`
+    : S.mode === 'learn' ? 'Pick a Pokémon to see the moves it can learn.' : '';
+  for (const el of document.querySelectorAll('#stab .chip')) el.setAttribute('aria-pressed', S.stab.includes(el.dataset.t));
+  for (const el of document.querySelectorAll('#src .chip')) el.setAttribute('aria-pressed', S.src.includes(el.dataset.t));
+  const abl = C.m ? [...new Set(C.m.a.filter(Boolean))] : ATK_ABILITIES;
+  $('ab').innerHTML = ['<option value="">No ability</option>', ...abl.map(a => `<option>${esc(a)}</option>`)].join('');
+  $('ab').value = abl.includes(S.ab) ? S.ab : '';
+  $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
+  $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig']) $(id).value = S[id];
+  $('defpas').checked = S.defpas;
+  $('srcbox').hidden = S.mode !== 'learn';
+  $('sigbox').hidden = S.mode !== 'any';
+}
+
+function render() {
+  save();
+  const R = compute(), C = R.C, W = R.W, u = unit();
+  renderControls(C);
+  // moveset
+  $('moveset').innerHTML = R.base.map(m => `<span class="mv" style="--c:${COL[m.type]};background:${COL[m.type]}">${esc(m.name)}${m.auto ? `<small>best STAB${srcLabel(m) ? ' · ' + esc(srcLabel(m)) : ''}</small>` : ''}<button data-k="${esc(m.key)}" data-auto="${m.auto ? esc(m.type) : ''}" aria-label="Remove ${esc(m.name)}">×</button></span>`).join('')
+    + (S.drop.length ? '<button class="btn" id="restore">Restore best STAB</button>' : '')
+    + (R.base.length > 4 ? '<span class="note">More than 4 moves.</span>' : '')
+    + (!R.base.length ? '<span class="note">No moves yet.</span>' : '');
+  const baseKeys = new Set(R.base.map(m => m.key));
+  $('addlist').innerHTML = R.pool.filter(m => !baseKeys.has(m.key)).map(m => `<option value="${esc(m.name)}">`).join('');
+  const parts = [['Walled (best hit under ×1)', 'var(--red)', R.now.wall], ['Neutral', '#9a929e', R.now.neu], ['Super effective', 'var(--good)', R.now.se]];
+  $('nowline').textContent = R.base.length ? `With ${R.base.map(m => m.name).join(', ')} against ${n(W)} ${u}:` : 'Add a STAB type or a move to start.';
+  $('nowbar').innerHTML = parts.map(p => `<span style="width:${p[2] / W * 100}%;background:${p[1]}"></span>`).join('');
+  $('nowleg').innerHTML = parts.map(p => `<span><i class="sw" style="background:${p[1]}"></i>${p[0]} <b>${n(p[2])}</b></span>`).join('');
+  const max = Math.max(...R.top.map(s => s.g), 1e-9);
+  if (!sel || !R.top.some(s => s.c.key === sel)) sel = R.top[0] && R.top[0].c.key;
+  $('rank').innerHTML = R.top.length ? R.top.map(s => { const m = s.c; return `<div class="row${m.key === sel ? ' on' : ''}"><button data-k="${esc(m.key)}" aria-pressed="${m.key === sel}"><span class="nm"><i class="dot" style="background:${COL[m.type]}"></i>${esc(m.name)}</span><span class="track"><i style="width:${Math.max(0, s.g / max * 100)}%;background:${COL[m.type]}"></i></span><span class="pct">${fmt(s.g)}</span><small>${esc(moveInfo(m))} · breaks ${n(s.fix)} walls</small></button><button class="add" data-add="${esc(m.key)}" aria-label="Add ${esc(m.name)} to moveset" title="Add to moveset">+</button></div>`; }).join('')
+    : `<p class="note">${S.mode === 'learn' && C.m ? 'No other damaging moves from the enabled sources.' : ''}</p>`;
+  // detail
+  const s = R.singles.find(x => x.c.key === sel), det = $('det');
+  if (!s) det.innerHTML = '<p class="note">Nothing to add.</p>';
+  else {
+    const d = R.ci[s.j];
+    const fixes = groups(R, i => R.bm[i] < 1 && d.b[i] >= 1), ses = groups(R, i => R.bm[i] >= 1 && R.bm[i] < 2 && d.b[i] >= 2);
+    const alts = R.singles.filter(x => x.c.type === s.c.type && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
+    det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
+      <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div><div><b>${n(s.fix)}</b>walls broken</div><div><b>${n(s.se)}</b>new super-effective</div></div>
+      <h3>Walls it breaks</h3>${grpHtml(fixes, 6)}<h3>Neutral targets it now hits super effectively</h3>${grpHtml(ses, 6)}
+      ${alts.length ? `<h3>Other ${esc(s.c.type)} moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
+  }
+  $('setsh').textContent = R.k > 1 ? `Best ${R.k}-move coverage sets` : 'Best single coverage moves';
+  $('sets').innerHTML = R.combos.map(c => `<div class="set"><div class="n">${fmt(c.g)} <small>damage · ${n(c.fix)} walls broken</small></div><div class="tags">${R.base.map(mvTag).join('')}${c.ids.map(mvTag).join('')}</div><div class="note">${n(R.now.wall - c.fix)} ${u} still walled · ${esc(c.ids.map(m => srcLabel(m)).filter(Boolean).join(', '))}</div></div>`).join('');
+  const wl = groups(R, i => R.bm[i] < 1);
+  $('wallsub').textContent = R.base.length ? `${u[0].toUpperCase() + u.slice(1)} your current moves can't hit for at least neutral damage, largest groups first. A Pokémon walled under only some of its abilities counts partly.` : '';
+  $('walls').innerHTML = R.base.length ? grpHtml(wl, 12) : '';
+}
+
+function setMon(name) {
+  const m = byName.get(name.trim().toLowerCase());
+  if (!m || m.n === S.mon) return false;
+  S.mon = m.n; S.stab = [...m.t]; S.pin = []; S.drop = []; S.ab = m.a.find(Boolean) || '';
+  return true;
+}
+
+function init() {
+  $('ver').textContent = D.source.commit ? `at commit ${D.source.commit} (${D.source.date})` : '';
+  $('stab').innerHTML = ORDER.map(t => `<button class="chip" data-t="${t}" style="--c:${COL[t]}" aria-pressed="false">${t}</button>`).join('');
+  $('src').innerHTML = SOURCES.map(([k, l]) => `<button class="chip" data-t="${k}" style="--c:var(--red)" aria-pressed="false">${l}</button>`).join('');
+  $('monlist').innerHTML = mons.map(m => `<option value="${esc(m.n)}">`).join('');
+  const tog = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
+  $('stab').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; S.stab = tog(S.stab, c.dataset.t); S.drop = S.drop.filter(t => S.stab.includes(t)); render(); });
+  $('src').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; S.src = tog(S.src, c.dataset.t); render(); });
+  $('rank').addEventListener('click', e => {
+    const a = e.target.closest('[data-add]');
+    if (a) { S.pin = [...S.pin, a.dataset.add]; render(); return; }
+    const r = e.target.closest('[data-k]'); if (r) { sel = r.dataset.k; render(); }
+  });
+  $('moveset').addEventListener('click', e => {
+    if (e.target.id === 'restore') { S.drop = []; render(); return; }
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    if (b.dataset.auto) S.drop = [...S.drop, b.dataset.auto]; else S.pin = S.pin.filter(k => k !== b.dataset.k);
+    render();
+  });
+  $('add').addEventListener('change', e => {
+    const pool = movePool(ctx()), m = pool.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+    if (m) { S.pin = [...S.pin.filter(k => k !== m.key), m.key]; e.target.value = ''; render(); }
+  });
+  $('mon').addEventListener('change', e => { if (setMon(e.target.value)) render(); });
+  $('mode').addEventListener('change', e => { S.mode = e.target.value; S.pin = []; render(); });
+  $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
+  $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
+  $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  render();
+}
+
+let D;
+(async () => {
+  try {
+    const res = await fetch('data/pokerogue.json');
+    const reader = res.body.getReader(), chunks = [];
+    let got = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value); got += value.length;
+      $('nowline').textContent = `Loading Pokémon data… ${Math.round(got / 1024)} KB`;
+    }
+    D = JSON.parse(await new Blob(chunks).text());
+  } catch (e) {
+    $('nowline').textContent = 'Could not load the Pokémon data. Try reloading the page.';
+    return;
+  }
+  T = D.types; CH = D.chart; MOVES = D.moves; TMT = D.tmTier;
+  mons = D.mons.map(m => ({...m, t: m.t.map(i => T[i]), a: m.a.map(norm), p: norm(m.p)}));
+  byName = new Map(mons.map(m => [m.n.toLowerCase(), m]));
+  if (!byName.has((S.mon || '').toLowerCase()) && S.mode === 'learn') { setMon(DEF.mon); }
+  init();
+})();
+}
