@@ -198,8 +198,8 @@ function ctx() {
   const m = byName.get(key(S.mon || '')) || null;
   const A = new Set([S.ab, S.pas && m ? m.p : ''].filter(Boolean));
   const atMul = (A.has('Huge Power') || A.has('Pure Power') ? 2 : 1) * (A.has('Gorilla Tactics') || A.has('Hustle') ? 1.5 : 1);
-  // Nature: the one picked, else Adamant for physical attackers and Modest for special ones
-  const natDef = m && m.at * atMul < m.sa ? 'Modest' : 'Adamant', nature = NATURES[S.nature] ? S.nature : natDef;
+  // Nature: the one picked, else Adamant for physical attackers, Modest for special ones, neutral on a tie
+  const natDef = !m || m.at * atMul === m.sa ? 'Hardy' : m.at * atMul > m.sa ? 'Adamant' : 'Modest', nature = NATURES[S.nature] ? S.nature : natDef;
   const nm = k => NATURES[nature][0] === k ? 1.1 : NATURES[nature][1] === k ? 0.9 : 1;
   const at = (m ? m.at : 100) * nm('at') * atMul, sa = (m ? m.sa : 100) * nm('sa');
   const df = (m ? m.df : 100) * nm('df'), sd = (m ? m.sd : 100) * nm('sd');
@@ -493,6 +493,7 @@ function compute() {
   combos.sort((a, b) => b.g - a.g);
   const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
   return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, stLeft, close,
+    abs: fb.reduce((t, x, i) => t + R[i].w * x, 0) / W + (combos.length ? combos[0].g : 0) + Math.log2(C.top),
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
 }
 
@@ -544,6 +545,40 @@ function renderControls(C) {
 // Close runners-up of a ranking row's type: click to see one, + to add it
 const altsHtml = list => !list.length ? '' : `<div class="alts"><span>Close:</span>${list.map(a => `<span class="alt"><button data-k="${esc(a.c.key)}" aria-pressed="${a.c.key === sel}">${esc(a.c.name)} ${fmt(a.g)}</button><button data-add="${esc(a.c.key)}" aria-label="Add ${esc(a.c.name)} to moveset" title="Add to moveset">+</button></span>`).join('')}</div>`;
 
+// Physical, special or mixed: the best full moveset under each, in absolute damage (log score plus your
+// attacking stat), computed after the page renders and cached until something other than these two changes.
+// Mixed takes Lonely or Mild (raising the attack of the better single-category plan, lowering Defense), so
+// it only wins on what its other-category moves add; it must beat that plan by 3% to be recommended.
+const planList = out => [['phys', 'Adamant', 'Physical'], ['spec', 'Modest', 'Special'],
+  ['auto', out.length > 1 && out[0].abs < out[1].abs ? 'Mild' : 'Lonely', 'Mixed']];
+let planKey = '', planRes = null, planJob = 0;
+function plans() {
+  const box = $('plan'), C = ctx();
+  if (!C.m) { box.hidden = true; return; }
+  box.hidden = false;
+  const k = JSON.stringify({...S, cat: 0, nature: 0});
+  const show = () => {
+    const pure = planRes[0].abs >= planRes[1].abs ? planRes[0] : planRes[1];
+    const rec = planRes[2].abs > pure.abs + Math.log2(1.03) ? planRes[2] : pure;
+    const cur = planRes.findIndex(p => S.cat === p.cat && (S.nature || C.natDef) === p.nature);
+    const pct = p => { const d = (2 ** (p.abs - rec.abs) - 1) * 100; return Math.abs(d) < 0.05 ? 'same set' : (d < 0 ? '−' : '+') + Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0) + '% damage'; };
+    box.innerHTML = `<p><b>${rec.label} set (${rec.nature})</b> is the best plan${rec === pure && planRes[2].abs > pure.abs + Math.log2(1.0005) ? ': mixing adds too little to be worth it' : ''}.</p><div class="plans">${planRes.map((p, i) =>
+      `<button class="btn" data-plan="${i}" aria-pressed="${i === cur}">${p.label} · ${p.nature}<small>${p === rec ? 'best' : pct(p)}</small></button>`).join('')}</div>`;
+  };
+  if (k === planKey && planRes) return show();
+  box.innerHTML = '<p class="note">Comparing physical, special and mixed sets…</p>';
+  const job = ++planJob, out = [];
+  const step = i => {
+    if (job !== planJob) return;
+    const [cat, nature, label] = planList(out)[i], keep = [S.cat, S.nature];
+    S.cat = cat; S.nature = nature;
+    try { out.push({cat, label, nature, abs: compute().abs}); } finally { [S.cat, S.nature] = keep; }
+    if (i < 2) setTimeout(() => step(i + 1), 0);
+    else { planKey = k; planRes = out; show(); }
+  };
+  setTimeout(() => step(0), 0);
+}
+
 function render() {
   save();
   const R = compute(), C = R.C, W = R.W, u = unit();
@@ -585,6 +620,7 @@ function render() {
       <h3>Walls it breaks</h3>${grpHtml(fixes, 6)}<h3>Neutral targets it now hits super effectively</h3>${grpHtml(ses, 6)}
       ${alts.length ? `<h3>Other ${esc(s.c.type)} moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
+  plans();
   $('setsh').textContent = R.k > 1 ? `Best ${R.k}-move additions` : 'Best single additions';
   $('sets').innerHTML = R.combos.map(c => `<div class="set"><div class="n">${fmt(c.g)} <small>damage · ${n(c.fix)} walls broken</small></div><div class="tags">${R.base.map(mvTag).join('')}${c.ids.map(mvTag).join('')}</div><div class="note">${n(R.now.wall - c.fix)} ${u} still walled · ${esc(c.ids.map(m => srcLabel(m)).filter(Boolean).join(', '))}</div></div>`).join('');
   const wl = groups(R, i => R.bm[i] < 1);
@@ -628,6 +664,7 @@ function init() {
   $('mode').addEventListener('change', e => { S.mode = e.target.value; S.pin = []; render(); });
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
   $('nature').addEventListener('change', e => { S.nature = e.target.value; render(); });
+  $('plan').addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (!b) return; const p = planRes[+b.dataset.plan]; S.cat = p.cat; S.nature = p.nature; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
   for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
