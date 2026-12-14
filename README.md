@@ -1,10 +1,12 @@
-# PokeRogue STAB coverage
+# PokeRogue Moveset Planner
 
-A coverage move planner for [PokeRogue](https://pokerogue.net). Most coverage
+A moveset planner for [PokeRogue](https://pokerogue.net). Most coverage
 calculators treat every move type the same. This one assumes your Pokémon's
 best STAB moves are already in the moveset and ranks the moves it can
 actually learn (level-up, TM, egg and rare egg moves) by how much damage they
-add on top. That way, hitting the Pokémon that resist your STAB counts the most.
+add on top. That way, hitting the Pokémon that resist your STAB counts the most,
+and stat-boosting moves compete on equal terms: a boost multiplies every hit,
+so it wins when there's little coverage left to gain.
 
 ## How it scores
 
@@ -18,7 +20,8 @@ counts about as much as upgrading neutral STAB to super effective. The page
 footer has the details and lists what isn't modelled.
 
 Targets can be every fully evolved Pokémon, every Pokémon and form, the Elite
-Four and Champion teams, gym leader teams, or each type combo once.
+Four and Champion teams, gym leader teams, each type combo once, or a single
+Pokémon (scored against its real Defense and Sp. Def).
 
 ## Data
 

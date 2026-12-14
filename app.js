@@ -34,7 +34,7 @@ const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
 let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000;
-const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {boost:'4',target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
@@ -53,7 +53,7 @@ function srcLabel(m) {
   return s === 'E' ? 'Egg move' : 'Rare egg move';
 }
 function powerLabel(m) {
-  if (m.gen) return '';
+  if (m.gen || m.cat === 2) return '';
   if (m.fl.includes('I')) return Array.from({length: m.hits}, (_, k) => m.power * (k + 1)).join('/');
   return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '')
     + (m.fl.includes('j') ? ` (${m.power * 2} 30% of the time)` : '') + (m.fl.includes('Q') ? ` (${Math.round(m.power * 1.5)} vs a held item)` : '') + (m.fl.includes('o') ? ` (${Math.round(m.power * 4 / 3)} if super effective)` : '');
@@ -88,7 +88,7 @@ function critLabel(m) {
 }
 function moveInfo(m) {
   const acc = m.pacc ?? m.acc;
-  return [powerLabel(m), acc < 100 ? `${Math.round(acc)}% accurate${m.fl.includes('H') ? ' per hit' : ''}` : '', critLabel(m), m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special',
+  return [powerLabel(m), acc < 100 ? `${Math.round(acc)}% accurate${m.fl.includes('H') ? ' per hit' : ''}` : '', critLabel(m), m.cat === 2 ? 'Status' : m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special',
     ...drawbacks(m), srcLabel(m)].filter(Boolean).join(' · ');
 }
 
@@ -109,11 +109,14 @@ function hitFactor(mv, p, skillLink) {
 const STAT_NAME = {a: 'Attack', s: 'Sp. Atk', d: 'Defense', f: 'Sp. Def', e: 'Speed'};
 const stageMult = s => s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
 
-// Stat changes, valued as if half of a move's worth lies in the hits that follow it: a change to the
-// stat it attacks with (or to the target's matching defense) counts half its effect on that stat, so
-// +1 is x1.25 and -2 is x0.75. The user's own defenses and speed count 5% a stage, at most 10%.
+// Stat stages, valued the same way everywhere (attacks here, boosting moves in setupFx):
+//  - the stat you attack with: its full multiplier on your hits (+1 x1.5, -2 x0.5)
+//  - Speed: what the change does to your chance of moving first, priced like priority
+//  - Defense and Sp. Def: 5% a stage
+// Your own stages last about C.T more attacks (they carry across wild battles), so an attack's change
+// counts on the share T/(T+1) of your hits; a change to the target lasts that fight only, about half.
 function statEffects(mv, C) {
-  let x = 1, other = 0;
+  let x = 1;
   const notes = [];
   const atkStat = mv.fl.includes('D') ? 'd' : mv.fl.includes('X') ? (C.at >= C.sa ? 'a' : 's') : mv.cat === 0 ? 'a' : 's';
   const defStat = mv.cat === 0 ? 'd' : 'f';
@@ -126,13 +129,33 @@ function statEffects(mv, C) {
     if (self && C.A.has('Simple')) st *= 2;
     st = Math.max(-6, Math.min(6, st));
     notes.push(`${c < 1 ? Math.round(c * 100) + '% ' : ''}${st > 0 ? '+' : '−'}${Math.abs(st)} ${self ? '' : 'target '}${[...stats].map(k => STAT_NAME[k]).join('/')}`);
+    if (mv.cat === 2) continue;
     for (const k of stats) {
-      if (self && k === atkStat) x *= 1 + 0.5 * c * (stageMult(st) - 1);
+      if (self && k === atkStat) x *= 1 + c * C.w * (stageMult(st) - 1);
+      else if (self && k === 'e') x *= 1 + c * C.w * (C.spv(st) - 1);
+      else if (self && (k === 'd' || k === 'f')) x *= 1 + c * C.w * 0.05 * st;
       else if (!self && k === defStat) x *= 1 + 0.5 * c * (stageMult(-st) - 1);
-      else if (self && 'dfe'.includes(k)) other += st * c;
+      else if (!self && k === 'e') x *= 1 + 0.5 * c * (C.spv(-st) - 1);
     }
   }
-  return {x: x * (1 + 0.05 * Math.max(-2, Math.min(2, other))), notes};
+  return {x, notes};
+}
+
+// A set's boosting moves, combined: stages add up, each costs a turn (T attacks then get the boost
+// instead of T + n), and HP costs count like recoil.
+function setupFx(list, C) {
+  const st = {a: 0, s: 0, d: 0, f: 0, e: 0};
+  let hp = 1;
+  for (const m of list) {
+    for (const [stats, stages] of m.sc) for (const k of stats) {
+      let v = stages;
+      if (C.A.has('Contrary')) v = -v;
+      if (C.A.has('Simple')) v *= 2;
+      st[k] = Math.max(-6, Math.min(6, st[k] + v));
+    }
+    if (m.recoil) hp *= 1 - 0.6 * m.recoil;
+  }
+  return {n: list.length, st, hp, turn: C.T / (C.T + list.length), defv: (1 + 0.05 * st.d) * (1 + 0.05 * st.f)};
 }
 
 // Side effects as a multiplier on a move's value. Recoil and crashes cost more than the damage they
@@ -168,7 +191,12 @@ function ctx() {
   if (A.has('Gorilla Tactics') || A.has('Hustle')) at *= 1.5;
   // frail: how much a hit taken first hurts, from base HP × defenses against the median (0.5 to 1.5)
   const frail = m ? Math.max(0.5, Math.min(1.5, MED_BULK / (m.hp * (m.df + m.sd)))) : 1;
-  return {m, A, at, sa, frail, df: m ? m.df : 100, sp: m ? m.sp : MED_SP, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
+  const sp = m ? m.sp : MED_SP, T = +S.boost || 4;
+  // Speed value of a stage change against one target, and averaged over the targets
+  const spd = (st, r) => st ? 1 + 0.3 * frail * (pFirst(sp * stageMult(st), r.m.sp ?? MED_SP) - pFirst(sp, r.m.sp ?? MED_SP)) : 1;
+  const R = rowsFor(), W = R.reduce((t, r) => t + r.w, 0), memo = {};
+  const spv = st => memo[st] ??= R.reduce((t, r) => t + r.w * spd(st, r), 0) / W;
+  return {m, A, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df: m ? m.df : 100, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
 }
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
@@ -322,6 +350,8 @@ function movePool(C) {
   if (S.mode === 'learn') return C.m ? C.m.l.filter(([, s]) => S.src.includes(s[0])).map(([i, s]) => mkMove(i, s)) : [];
   const cat = C.at >= C.sa ? 0 : 1;
   const g = ORDER.map(t => ({key: 'g' + t, name: t + ' move', type: t, cat, power: 80, acc: 100, hits: 1, fl: '', src: '', gen: 1}));
+  for (const [k, nm] of [['a', 'Attack'], ['s', 'Sp. Atk']]) g.push({key: 'gb' + k, name: `+2 ${nm} move`, type: 'Normal', cat: 2, power: 0, acc: 100,
+    hits: 0, fl: '', recoil: 0, sc: [[k, 2, 1, 100]], mch: -1, src: '', gen: 1});
   if (S.sig === 'on') for (const nm of ['Freeze-Dry', 'Thousand Arrows', 'Flying Press']) {
     const i = MOVES.findIndex(x => x[0] === nm); if (i >= 0) g.push(mkMove(i, ''));
   }
@@ -329,7 +359,7 @@ function movePool(C) {
 }
 // One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
 const trainerLike = () => S.pool === 'e4' || S.pool === 'gym' || S.pool === 'one';
-const catOK = m => S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
+const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
 
 // Entry hazards. In PokeRogue they stay up on the enemy side across wild battles until a trainer
 // battle or a new biome, so later targets arrive chipped and every move gains. Uptime is an estimate:
@@ -356,7 +386,7 @@ function baseMoves(C, pool, val) {
   for (const t of S.stab) {
     if (S.drop.includes(t) || pinned.some(m => m.type === t)) continue;
     let best = null, bv = -Infinity;
-    for (const m of pool) { const e = eff(m, C); if (e.type !== t || !catOK(e)) continue; const v = val(e); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
+    for (const m of pool) { if (m.cat === 2) continue; const e = eff(m, C); if (e.type !== t || !catOK(e)) continue; const v = val(e); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
     if (best) auto.push({...best, auto: 1});
   }
   return [...auto, ...pinned];
@@ -373,17 +403,33 @@ function compute() {
   const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m)).map(m => ({...eff(m, C), hz: hazardOf(m, C)}));
   const baseHz = [...new Set(base.map(m => hazardOf(m, C)).filter(Boolean))];
   const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
-  const N = R.length, bi = new Float64Array(N), bm = new Float64Array(N);
-  R.forEach((r, i) => { for (const m of base) { const x = mult(m, r, C), y = x * m.k * extra(m, r, C); if (x > bm[i]) bm[i] = x; if (y > bi[i]) bi[i] = y; } });
-  const fb = Array.from(bi, (x, i) => f(x * hzMul(i, baseHz)));
-  const ci = cands.map(c => { const a = new Float64Array(N), b = new Float64Array(N); R.forEach((r, i) => { b[i] = mult(c, r, C); a[i] = b[i] * c.k * extra(c, r, C); }); return {a, b}; });
+  // Hits are kept apart by the stat they use (a, s, or d for Body Press), so boosts multiply the right ones
+  const SK = 'asd', skOf = m => m.fl.includes('D') ? 2 : m.fl.includes('X') ? (C.at >= C.sa ? 0 : 1) : m.cat === 0 ? 0 : 1;
+  const N = R.length, bh = [0, 1, 2].map(() => new Float64Array(N)), bm = new Float64Array(N);
+  const baseAtk = base.filter(m => m.cat !== 2), baseSet = base.filter(m => m.cat === 2);
+  R.forEach((r, i) => { for (const m of baseAtk) { const x = mult(m, r, C), y = x * m.k * extra(m, r, C), h = bh[skOf(m)]; if (x > bm[i]) bm[i] = x; if (y > h[i]) h[i] = y; } });
+  // Per target: Unaware ignores your stages (but not your Speed); Speed is judged against this target.
+  const spdCache = {}, spdAt = (st, i) => (spdCache[st] ??= Float64Array.from(R, r => C.spd(st, r)))[i];
+  const unaware = R.map(r => !C.mold && r.abs.includes('Unaware'));
+  const hitWith = (i, h, fx) => {
+    if (!fx.n) return Math.max(h[0], h[1], h[2]);
+    if (unaware[i]) return Math.max(h[0], h[1], h[2]) * spdAt(fx.st.e, i) * fx.turn * fx.hp;
+    return Math.max(h[0] * stageMult(fx.st.a), h[1] * stageMult(fx.st.s), h[2] * stageMult(fx.st.d)) * spdAt(fx.st.e, i) * fx.defv * fx.turn * fx.hp;
+  };
+  const fxBase = setupFx(baseSet, C);
+  const fb = Array.from(bm, (_, i) => f(hitWith(i, [bh[0][i], bh[1][i], bh[2][i]], fxBase) * hzMul(i, baseHz)));
+  const ci = cands.map(c => { if (c.cat === 2) return null; const a = new Float64Array(N), b = new Float64Array(N); R.forEach((r, i) => { b[i] = mult(c, r, C); a[i] = b[i] * c.k * extra(c, r, C); }); return {a, b, sk: skOf(c)}; });
   const score = J => {
     let g = 0, fix = 0, se = 0;
     const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
+    const sup = J.filter(j => !ci[j]), atk = J.filter(j => ci[j]);
+    const fx = sup.length ? setupFx([...baseSet, ...sup.map(j => cands[j])], C) : fxBase;
+    const h = [0, 0, 0];
     for (let i = 0; i < N; i++) {
-      let x = bi[i], y = bm[i];
-      for (const j of J) { if (ci[j].a[i] > x) x = ci[j].a[i]; if (ci[j].b[i] > y) y = ci[j].b[i]; }
-      const w = R[i].w;
+      h[0] = bh[0][i]; h[1] = bh[1][i]; h[2] = bh[2][i];
+      let y = bm[i];
+      for (const j of atk) { const c = ci[j]; if (c.a[i] > h[c.sk]) h[c.sk] = c.a[i]; if (c.b[i] > y) y = c.b[i]; }
+      const x = hitWith(i, h, fx), w = R[i].w;
       g += w * (f(x * hzMul(i, H)) - fb[i]);
       if (bm[i] < 1 && y >= 1) fix += w;
       if (bm[i] < 2 && y >= 2) se += w;
@@ -394,7 +440,7 @@ function compute() {
   // one row per type (its best move), plus moves with their own type rules
   const best = new Map();
   for (const s of singles) {
-    const key = /[FAPST]/.test(s.c.fl) ? s.c.key : s.c.type;
+    const key = s.c.cat === 2 || /[FAPST]/.test(s.c.fl) ? s.c.key : s.c.type;
     if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
   }
   const top = [...best.values()].sort((a, b) => b.g - a.g || b.c.k - a.c.k);
@@ -408,7 +454,7 @@ function compute() {
   if (k > 0) rec(0, []);
   combos.sort((a, b) => b.g - a.g);
   const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
-  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool,
+  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, SK,
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
 }
 
@@ -445,7 +491,7 @@ function renderControls(C) {
   $('ab').value = abl.includes(S.ab) ? S.ab : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
-  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).value = S[id];
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'boost']) $(id).value = S[id];
   $('defpas').checked = S.defpas;
   $('tgtbox').hidden = S.pool !== 'one';
   const t = byName.get(key(S.target)) || byName.get(key(DEF.target));
@@ -472,22 +518,30 @@ function render() {
   $('nowleg').innerHTML = parts.map(p => `<span><i class="sw" style="background:${p[1]}"></i>${p[0]} <b>${n(p[2])}</b></span>`).join('');
   const max = Math.max(...R.top.map(s => s.g), 1e-9);
   if (!sel || !R.top.some(s => s.c.key === sel)) sel = R.top[0] && R.top[0].c.key;
-  $('rank').innerHTML = R.top.length ? R.top.map(s => { const m = s.c; return `<div class="row${m.key === sel ? ' on' : ''}"><button data-k="${esc(m.key)}" aria-pressed="${m.key === sel}"><span class="nm"><i class="dot" style="background:${COL[m.type]}"></i>${esc(m.name)}</span><span class="track"><i style="width:${Math.max(0, s.g / max * 100)}%;background:${COL[m.type]}"></i></span><span class="pct">${fmt(s.g)}</span><small>${esc(moveInfo(m))} · breaks ${n(s.fix)} walls</small></button><button class="add" data-add="${esc(m.key)}" aria-label="Add ${esc(m.name)} to moveset" title="Add to moveset">+</button></div>`; }).join('')
+  $('rank').innerHTML = R.top.length ? R.top.map(s => { const m = s.c; return `<div class="row${m.key === sel ? ' on' : ''}"><button data-k="${esc(m.key)}" aria-pressed="${m.key === sel}"><span class="nm"><i class="dot" style="background:${COL[m.type]}"></i>${esc(m.name)}</span><span class="track"><i style="width:${Math.max(0, s.g / max * 100)}%;background:${COL[m.type]}"></i></span><span class="pct">${fmt(s.g)}</span><small>${esc(moveInfo(m))} · ${m.cat === 2 ? 'boosts your hits' : `breaks ${n(s.fix)} walls`}</small></button><button class="add" data-add="${esc(m.key)}" aria-label="Add ${esc(m.name)} to moveset" title="Add to moveset">+</button></div>`; }).join('')
     : `<p class="note">${S.mode === 'learn' && C.m ? 'No other damaging moves from the enabled sources.' : ''}</p>`;
   // detail
   const s = R.singles.find(x => x.c.key === sel), det = $('det');
   if (!s) det.innerHTML = '<p class="note">Nothing to add.</p>';
+  else if (s.c.cat === 2) {
+    const fx = setupFx([s.c], C), boosts = [['a', 'physical'], ['s', 'special'], ['d', 'Body Press']].filter(([k]) => fx.st[k]).map(([k, w]) => `×${+stageMult(fx.st[k]).toFixed(2)} on ${w} hits`);
+    const alts = R.singles.filter(x => x.c.cat === 2 && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
+    det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
+      <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>
+      <p class="note">Counted as lasting about ${C.T} more attacks, after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? ', plus some bulk' : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
+      ${alts.length ? `<h3>Other boosting moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
+  }
   else {
     const d = R.ci[s.j];
     const fixes = groups(R, i => R.bm[i] < 1 && d.b[i] >= 1), ses = groups(R, i => R.bm[i] >= 1 && R.bm[i] < 2 && d.b[i] >= 2);
-    const alts = R.singles.filter(x => x.c.type === s.c.type && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
+    const alts = R.singles.filter(x => x.c.cat !== 2 && x.c.type === s.c.type && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       ${s.c.hz ? `<p class="note">Includes the ${s.c.hz === 'S' ? 'Stealth Rock' : 'Spikes'} chip on targets that come in after it, which helps all your moves: counted as up ${S.pool === 'one' ? 'most of the time' : trainerLike() ? 'for most of a trainer\'s team' : 'for about half of wild targets'}.</p>` : ''}
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div><div><b>${n(s.fix)}</b>walls broken</div><div><b>${n(s.se)}</b>new super-effective</div></div>
       <h3>Walls it breaks</h3>${grpHtml(fixes, 6)}<h3>Neutral targets it now hits super effectively</h3>${grpHtml(ses, 6)}
       ${alts.length ? `<h3>Other ${esc(s.c.type)} moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
-  $('setsh').textContent = R.k > 1 ? `Best ${R.k}-move coverage sets` : 'Best single coverage moves';
+  $('setsh').textContent = R.k > 1 ? `Best ${R.k}-move additions` : 'Best single additions';
   $('sets').innerHTML = R.combos.map(c => `<div class="set"><div class="n">${fmt(c.g)} <small>damage · ${n(c.fix)} walls broken</small></div><div class="tags">${R.base.map(mvTag).join('')}${c.ids.map(mvTag).join('')}</div><div class="note">${n(R.now.wall - c.fix)} ${u} still walled · ${esc(c.ids.map(m => srcLabel(m)).filter(Boolean).join(', '))}</div></div>`).join('');
   const wl = groups(R, i => R.bm[i] < 1);
   $('wallsub').textContent = R.base.length ? `${u[0].toUpperCase() + u.slice(1)} your current moves can't hit for at least neutral damage, largest groups first. A Pokémon walled under only some of its abilities counts partly.` : '';
@@ -530,7 +584,7 @@ function init() {
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
-  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'boost']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
   render();
 }
 

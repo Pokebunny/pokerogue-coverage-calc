@@ -199,6 +199,33 @@ for a, b in zip(starts, starts[1:]):
     moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl, recoil, changes, chance,
                   priority, drain, statuses]
 
+# Stat-boosting status moves: cat 2, no power; recoil holds an HP cost (flag h).
+# Evasion/accuracy-only moves are left out, and Stuff Cheeks needs a berry.
+for a, b in zip(starts, starts[1:]):
+    chunk = msrc[a:b]
+    m = re.match(r'\n    new (?:SelfStatusMove|StatusMove)\(MoveId\.(\w+),\s*PokemonType\.(\w+),\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*(-?\d+)', chunk)
+    if not m or '.unimplemented()' in chunk or m.group(1) == 'STUFF_CHEEKS' or m.group(2) not in TYPE_IDX:
+        continue
+    mid, mtype, priority = m.group(1), m.group(2), int(m.group(3))
+    changes, cost = [], 0
+    for sm in re.finditer(r'\.attr\(StatStageChangeAttr,\s*\[([^\]]*)\],\s*(-?\d+),\s*true([^)]*)\)', chunk):
+        if 'condition' in sm.group(3):
+            continue
+        stats = ''.join(STAT_CODE[x] for x in re.findall(r'Stat\.(\w+)', sm.group(1)) if x in STAT_CODE)
+        if stats:
+            changes.append([stats, int(sm.group(2)), 1, 100])
+    ch = re.search(r'\.attr\(CutHpStatStageBoostAttr,\s*\[([^\]]*)\],\s*(\d+),\s*(\d+)', chunk)
+    if ch:
+        stats = ''.join(STAT_CODE[x] for x in re.findall(r'Stat\.(\w+)', ch.group(1)) if x in STAT_CODE)
+        changes.append([stats, min(6, int(ch.group(2))), 1, 100])
+        cost = round(1 / int(ch.group(3)), 3)
+    if 'GrowthStatStageChangeAttr' in chunk:  # +2 in sun
+        changes.append(['as', 1, 1, 100])
+    if not any(st > 0 for _, st, _, _ in changes):
+        continue
+    name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
+    moves[mid] = [name, TYPE_IDX[mtype], 2, 0, 100, 0, 'h' if cost else '', cost, changes, -1, priority, 0, []]
+
 tier_names = ['Common', 'Great', 'Ultra']
 tm_tier = {k: tier_names.index(v.capitalize()) for k, v in
            re.findall(r'\[MoveId\.(\w+)\]:\s*ModifierTier\.(\w+)', (SRC / 'data/balance/tm-pool-tiers.ts').read_text())
