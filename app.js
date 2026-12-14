@@ -23,7 +23,7 @@ const tag = (t, txt) => `<span class="tag" style="background:${COL[t]}">${esc(tx
 const norm = s => (s || '').replace(/’/g, "'");
 
 let T, CH, MOVES, TMT, mons, byName;
-const DEF = {draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
@@ -57,7 +57,8 @@ function drawbacks(m) {
   return out;
 }
 function moveInfo(m) {
-  return [powerLabel(m), m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special',
+  const acc = m.pacc ?? m.acc;
+  return [powerLabel(m), acc < 100 ? `${Math.round(acc)}% accurate${m.fl.includes('H') ? ' per hit' : ''}` : '', m.fl.includes('D') ? 'Physical, uses Defense' : m.fl.includes('X') ? 'Physical or special' : m.cat === 0 ? 'Physical' : 'Special',
     ...drawbacks(m), srcLabel(m)].filter(Boolean).join(' · ');
 }
 
@@ -100,7 +101,8 @@ function ctx() {
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
 function eff(mv, C) {
-  let type = mv.type, pm = 1, acc = mv.acc;
+  // Wide Lens adds 5 points per lens to the move's base accuracy (max 3 lenses); Hustle multiplies after.
+  let type = mv.type, pm = 1, acc = Math.min(100, mv.acc + 5 * (+S.lens || 0));
   for (const a of C.A) if (ATE[a] && type === 'Normal') { type = ATE[a]; pm *= 1.2; }
   if (C.A.has('Liquid Voice') && mv.fl.includes('d')) type = 'Water';
   if (C.A.has('Technician') && mv.power <= 60) pm *= 1.5;
@@ -109,9 +111,10 @@ function eff(mv, C) {
     const tb = TYPEBOOST[a]; if (tb && tb[0] === type) pm *= tb[1];
   }
   if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
+  acc = Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
   const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
-  return {...mv, type, stab, k: mv.power / 80 * pm * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * drawbackFactor(mv, C.A)};
+  return {...mv, type, stab, pacc: acc, k: mv.power / 80 * pm * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * drawbackFactor(mv, C.A)};
 }
 
 // Type-level multiplier against one target: effectiveness × STAB × both sides' abilities.
@@ -264,7 +267,7 @@ function renderControls(C) {
   $('ab').value = abl.includes(S.ab) ? S.ab : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
-  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw']) $(id).value = S[id];
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens']) $(id).value = S[id];
   $('defpas').checked = S.defpas;
   $('srcbox').hidden = S.mode !== 'learn';
   $('sigbox').hidden = S.mode !== 'any';
@@ -343,7 +346,7 @@ function init() {
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
-  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
   render();
 }
 
