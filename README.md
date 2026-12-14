@@ -5,9 +5,11 @@ calculators treat every move type the same. This one assumes your Pokémon's
 best STAB moves are already in the moveset and ranks the moves it can
 actually learn (level-up, TM, egg and rare egg moves) by how much damage they
 add on top. That way, hitting the Pokémon that resist your STAB counts the most,
-and stat-boosting moves compete on equal terms: a boost multiplies every hit,
-so it wins when there's little coverage left to gain. A moveset gets one
-non-damaging move at most, so the rest of its slots go to attacks.
+and stat-boosting and healing moves compete on equal terms: a boost or a heal
+multiplies every hit, so it wins when there's little coverage left to gain. A
+moveset gets one boosting move and one healing move at most, so the rest of its
+slots go to attacks. Weather counts when your Pokémon sets it itself: a weather
+ability does it for free, a weather move costs a turn like any boost.
 
 ## How it scores
 

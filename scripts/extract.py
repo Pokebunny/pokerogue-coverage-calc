@@ -196,15 +196,24 @@ for a, b in zip(starts, starts[1:]):
             kinds = [STATUS_CODE[x] for x in re.findall(r'StatusEffect\.(\w+)', sm.group(2)) if x in STATUS_CODE]
         if kinds and 'true' not in sm.group(2):
             statuses.append([kinds, 100 if chance < 0 else chance])
+    # Weather tags: T rain 100% / sun 50% accuracy, O rain 100%, Z snow or hail 100%, L sun skips the charge
+    # (half power in other weather), R rain skips the charge, B Weather Ball, H Hydro Steam (x1.5 in sun)
+    wx = ''.join(t for t, pat in (('T', 'ThunderAccuracyAttr'), ('O', 'StormAccuracyAttr'), ('Z', 'BlizzardAccuracyAttr'),
+                                  ('L', 'AntiSunlightPowerDecreaseAttr'), ('R', 'WeatherInstantChargeAttr, [WeatherType.RAIN'),
+                                  ('B', 'WeatherBallTypeAttr'), ('H', 'OverrideWeatherMultiplierAttr, WeatherType.SUNNY')) if pat in chunk)
     moves[mid] = [name, TYPE_IDX[mtype], 0 if cat == 'PHYSICAL' else 1, power, 100 if acc < 0 else acc, hits, fl, recoil, changes, chance,
-                  priority, drain, statuses]
+                  priority, drain, statuses, wx]
 
-# Stat-boosting status moves: cat 2, no power; recoil holds an HP cost (flag h).
-# Evasion/accuracy-only moves are left out, and Stuff Cheeks needs a berry.
+# Status moves the planner values: stat boosts, healing and weather. Cat 2, no power; recoil holds an HP
+# cost (flag h); [13] is '', [14] the healing (share of max HP, or sun / sand / sap / rest / wish) and
+# [15] the weather set. Evasion/accuracy-only moves are left out, Stuff Cheeks needs a berry, Swallow
+# needs Stockpile, and Chilly Reception switches out.
+WEATHER_CODE = {'SUNNY': 'sun', 'RAIN': 'rain', 'SANDSTORM': 'sand', 'HAIL': 'hail', 'SNOW': 'snow'}
 for a, b in zip(starts, starts[1:]):
     chunk = msrc[a:b]
     m = re.match(r'\n    new (?:SelfStatusMove|StatusMove)\(MoveId\.(\w+),\s*PokemonType\.(\w+),\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*(-?\d+)', chunk)
-    if not m or '.unimplemented()' in chunk or m.group(1) == 'STUFF_CHEEKS' or m.group(2) not in TYPE_IDX:
+    if (not m or '.unimplemented()' in chunk or m.group(1) in ('STUFF_CHEEKS', 'CHILLY_RECEPTION', 'SWALLOW')
+            or m.group(2) not in TYPE_IDX):
         continue
     mid, mtype, priority = m.group(1), m.group(2), int(m.group(3))
     changes, cost = [], 0
@@ -221,10 +230,27 @@ for a, b in zip(starts, starts[1:]):
         cost = round(1 / int(ch.group(3)), 3)
     if 'GrowthStatStageChangeAttr' in chunk:  # +2 in sun
         changes.append(['as', 1, 1, 100])
-    if not any(st > 0 for _, st, _, _ in changes):
+    heal = 0
+    hm = re.search(r'\.attr\(HealAttr,\s*([\d.]+)', chunk)
+    if mid == 'STRENGTH_SAP':
+        heal, changes = 'sap', []
+    elif 'RestAttr' in chunk:
+        heal = 'rest'
+    elif 'WishAttr' in chunk:
+        heal = 'wish'
+    elif 'sunnyHealRatioFunc' in chunk:
+        heal = 'sun'
+    elif 'shoreUpHealRatioFunc' in chunk:
+        heal = 'sand'
+    elif hm and '.healingMove()' in chunk and 'HealOnAllyAttr' not in chunk and 'MoveTarget.NEAR_ALLY' not in chunk \
+            and 'MoveTarget.NEAR_OTHER' not in chunk and mid not in ('HEAL_PULSE', 'FLORAL_HEALING', 'PURIFY'):
+        heal = float(hm.group(1))
+    wm = re.search(r'\.attr\(WeatherChangeAttr,\s*WeatherType\.(\w+)\)', chunk)
+    weather = WEATHER_CODE.get(wm.group(1), '') if wm else ''
+    if not any(st > 0 for _, st, _, _ in changes) and not heal and not weather:
         continue
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
-    moves[mid] = [name, TYPE_IDX[mtype], 2, 0, 100, 0, 'h' if cost else '', cost, changes, -1, priority, 0, []]
+    moves[mid] = [name, TYPE_IDX[mtype], 2, 0, 100, 0, 'h' if cost else '', cost, changes, -1, priority, 0, [], '', heal, weather]
 
 tier_names = ['Common', 'Great', 'Ultra']
 tm_tier = {k: tier_names.index(v.capitalize()) for k, v in
