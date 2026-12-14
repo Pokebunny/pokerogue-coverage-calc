@@ -12,7 +12,7 @@ const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
 const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric'};
 const TYPEBOOST = {'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
+const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle'];
 // Secondary effects: value of a certain one, as a share of the hit (flinch only counts when you move first)
 const STATUS_VAL = {brn: 0.2, par: 0.2, psn: 0.12, tox: 0.2, slp: 0.3, frz: 0.3, conf: 0.12, flinch: 0.25};
 const STATUS_NAME = {brn: 'burn', par: 'paralysis', psn: 'poison', tox: 'bad poison', slp: 'sleep', frz: 'freeze', conf: 'confusion', flinch: 'flinch'};
@@ -178,7 +178,7 @@ function eff(mv, C) {
     const tb = TYPEBOOST[a]; if (tb && tb[0] === type) pm *= tb[1];
   }
   if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
-  acc = Math.min(100, acc);
+  acc = C.A.has('No Guard') ? 100 : Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
   const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
   if (mv.fl.includes('j')) pm *= 1.3;
@@ -193,7 +193,10 @@ function eff(mv, C) {
   const st = (mv.sts || []).filter(() => !(mv.mch > 0 && C.A.has('Sheer Force')))
     .map(([kinds, c]) => [kinds, Math.min(1, c / 100 * (mv.mch > 0 && C.A.has('Serene Grace') ? 2 : 1))]);
   const se = sideEffects(mv, C);
-  return {...mv, type, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, k: mv.power / 80 * pm * crit * hitFactor(mv, acc / 100, C.A.has('Skill Link')) * stat * se.x};
+  const sl = C.A.has('Skill Link'), hf = hitFactor(mv, acc / 100, sl);
+  // ng: gain against a target with No Guard, which makes every move hit it too
+  return {...mv, type, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, ng: hf > 0 ? hitFactor(mv, 1, sl) / hf : 1,
+    k: mv.power / 80 * pm * crit * hf * stat * se.x};
 }
 
 // Type-level multiplier against one target: effectiveness × STAB × both sides' abilities.
@@ -234,8 +237,9 @@ const pFirst = (a, b) => 1 / (1 + Math.exp(-(a - b) / 8));
 // Per-target value beyond type effectiveness: speed-dependent effects, draining, statuses, crit blocks.
 // Kept apart from mult() so "walled" stays a statement about type matchups.
 function extra(e, r, C) {
-  const abs = C.mold || e.fl.includes('M') ? r.abs.filter(a => a === 'Comatose' || a === 'Liquid Ooze') : r.abs;
+  const abs = C.mold || e.fl.includes('M') ? r.abs.filter(a => a === 'Comatose' || a === 'Liquid Ooze' || a === 'No Guard') : r.abs;
   let x = 1;
+  if (e.ng > 1 && abs.includes('No Guard')) x *= e.ng;
   if (e.crit && (abs.includes('Battle Armor') || abs.includes('Shell Armor'))) x /= e.crit;
   const pf0 = pFirst(C.sp, r.m.sp ?? MED_SP), pf = (e.pw || 0) + (1 - (e.pw || 0)) * pf0;
   if (e.fl.includes('J')) x *= 1 + pf;
