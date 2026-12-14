@@ -310,7 +310,7 @@ function extra(e, r, C) {
     x *= abs.includes('Liquid Ooze') ? (C.A.has('Magic Guard') ? 1.2 : 0.96) : 1.4;
   if (e.drain) {
     if (abs.includes('Liquid Ooze')) x *= C.A.has('Magic Guard') ? 1 : Math.max(0.1, 1 - 1.2 * e.drain);
-    else x *= 1 + e.drain;
+    else x *= 1 + 0.6 * e.drain; // tuned on Thunderous Kick ≥ Drain Punch, Giga Drain > Energy Ball
   }
   for (const [kinds, c] of e.st || []) {
     let v = 0;
