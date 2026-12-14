@@ -6,7 +6,8 @@ best STAB moves are already in the moveset and ranks the moves it can
 actually learn (level-up, TM, egg and rare egg moves) by how much damage they
 add on top. That way, hitting the Pokémon that resist your STAB counts the most,
 and stat-boosting moves compete on equal terms: a boost multiplies every hit,
-so it wins when there's little coverage left to gain.
+so it wins when there's little coverage left to gain. A moveset gets one
+non-damaging move at most, so the rest of its slots go to attacks.
 
 ## How it scores
 

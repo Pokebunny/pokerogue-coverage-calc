@@ -397,7 +397,7 @@ function baseMoves(C, pool, val) {
   const pinned = S.pin.map(k => byKey.get(k)).filter(Boolean).map(m => eff(m, C));
   const auto = [];
   for (const t of S.stab) {
-    if (S.drop.includes(t) || pinned.some(m => m.type === t)) continue;
+    if (S.drop.includes(t) || pinned.some(m => m.type === t && m.cat !== 2)) continue;
     let best = null, bv = -Infinity;
     for (const m of pool) { if (m.cat === 2) continue; const e = eff(m, C); if (e.type !== t || !catOK(e)) continue; const v = val(e); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
     if (best) auto.push({...best, auto: 1});
@@ -456,18 +456,20 @@ function compute() {
     const key = s.c.cat === 2 || /[FAPST]/.test(s.c.fl) ? s.c.key : s.c.type;
     if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
   }
-  const top = [...best.values()].sort((a, b) => b.g - a.g || b.c.k - a.c.k);
+  // One non-damaging move per moveset at most: a second would take a coverage attack's slot.
+  const stLeft = !base.some(m => m.cat === 2);
+  const top = [...best.values()].filter(s => stLeft || s.c.cat !== 2).sort((a, b) => b.g - a.g || b.c.k - a.c.k);
   let k = S.k === 'auto' ? Math.max(1, 4 - base.length) : +S.k;
   k = Math.min(k, top.length);
   const combos = [];
-  const rec = (start, pick) => {
+  const rec = (start, pick, st) => {
     if (pick.length === k) { combos.push({ids: pick.map(t => top[t].c), ...score(pick.map(t => top[t].j))}); return; }
-    for (let t = start; t < top.length; t++) rec(t + 1, [...pick, t]);
+    for (let t = start; t < top.length; t++) { const s = top[t].c.cat === 2; if (!(s && st)) rec(t + 1, [...pick, t], st || s); }
   };
-  if (k > 0) rec(0, []);
+  if (k > 0) rec(0, [], !stLeft);
   combos.sort((a, b) => b.g - a.g);
   const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
-  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, SK,
+  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, SK, stLeft,
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
 }
 
@@ -532,6 +534,7 @@ function render() {
   const max = Math.max(...R.top.map(s => s.g), 1e-9);
   if (!sel || !R.top.some(s => s.c.key === sel)) sel = R.top[0] && R.top[0].c.key;
   $('rank').innerHTML = R.top.length ? R.top.map(s => { const m = s.c; return `<div class="row${m.key === sel ? ' on' : ''}"><button data-k="${esc(m.key)}" aria-pressed="${m.key === sel}"><span class="nm"><i class="dot" style="background:${COL[m.type]}"></i>${esc(m.name)}</span><span class="track"><i style="width:${Math.max(0, s.g / max * 100)}%;background:${COL[m.type]}"></i></span><span class="pct">${fmt(s.g)}</span><small>${esc(moveInfo(m))} · ${m.cat === 2 ? 'boosts your hits' : `breaks ${n(s.fix)} walls`}</small></button><button class="add" data-add="${esc(m.key)}" aria-label="Add ${esc(m.name)} to moveset" title="Add to moveset">+</button></div>`; }).join('')
+      + (R.stLeft ? '' : '<p class="note">Your moveset already has a non-damaging move, so only attacks are listed.</p>')
     : `<p class="note">${S.mode === 'learn' && C.m ? 'No other damaging moves from the enabled sources.' : ''}</p>`;
   // detail
   const s = R.singles.find(x => x.c.key === sel), det = $('det');
