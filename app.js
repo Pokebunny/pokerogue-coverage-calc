@@ -108,12 +108,14 @@ function hitFactor(mv, p, skillLink) {
 // damage they buy, since a run only heals you between some battles.
 const STAT_NAME = {a: 'Attack', s: 'Sp. Atk', d: 'Defense', f: 'Sp. Def', e: 'Speed'};
 const stageMult = s => s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
-const defV = s => stageMult(s) ** 0.25;
+// Stages count as their multiplier to a power: Attack and Sp. Atk 0.75 (+1 x1.36, +2 x1.68, -2 x0.59),
+// Defense and Sp. Def 0.25 (+1 x1.11). Tuned by feel: full multipliers made boosts outrank coverage too easily.
+const atkV = s => stageMult(s) ** 0.75, defV = s => stageMult(s) ** 0.25;
 
 // Stat stages, valued the same way everywhere (attacks here, boosting moves in setupFx):
-//  - the stat you attack with, and the target's matching defense: the full multiplier on your hits (+1 x1.5, -2 x0.5)
+//  - the stat you attack with, and the target's matching defense: atkV on your hits
 //  - Speed: what the change does to your chance of moving first, priced like priority
-//  - Defense and Sp. Def: the multiplier to the power 0.25 (+1 x1.11, +2 x1.19, -1 x0.9)
+//  - Defense and Sp. Def: defV
 // Your own stages last about C.T more attacks (they carry across wild battles), so an attack's change
 // counts on the share T/(T+1) of your hits; a change to the target lasts that fight only, about half.
 function statEffects(mv, C) {
@@ -132,10 +134,10 @@ function statEffects(mv, C) {
     notes.push(`${c < 1 ? Math.round(c * 100) + '% ' : ''}${st > 0 ? '+' : '−'}${Math.abs(st)} ${self ? '' : 'target '}${[...stats].map(k => STAT_NAME[k]).join('/')}`);
     if (mv.cat === 2) continue;
     for (const k of stats) {
-      if (self && k === atkStat) x *= 1 + c * C.w * (stageMult(st) - 1);
+      if (self && k === atkStat) x *= 1 + c * C.w * (atkV(st) - 1);
       else if (self && k === 'e') x *= 1 + c * C.w * (C.spv(st) - 1);
       else if (self && (k === 'd' || k === 'f')) x *= 1 + c * C.w * (defV(st) - 1);
-      else if (!self && k === defStat) x *= 1 + 0.5 * c * (stageMult(-st) - 1);
+      else if (!self && k === defStat) x *= 1 + 0.5 * c * (atkV(-st) - 1);
       else if (!self && k === 'e') x *= 1 + 0.5 * c * (C.spv(-st) - 1);
     }
   }
@@ -430,8 +432,8 @@ function compute() {
   const hitWith = (i, h, fx) => {
     if (!fx.n) return Math.max(h[0], h[1], h[2], h[3]);
     if (unaware[i]) return Math.max(h[0], h[1], h[2], h[3]) * spdAt(fx.st.e, i) * fx.turn * fx.hp;
-    const hi = Math.max(C.at * stageMult(fx.st.a), C.sa * stageMult(fx.st.s)) / C.top;
-    return Math.max(h[0] * stageMult(fx.st.a), h[1] * stageMult(fx.st.s), h[2] * stageMult(fx.st.d), h[3] * hi) * spdAt(fx.st.e, i) * fx.defv * fx.turn * fx.hp;
+    const hi = Math.max(C.at * atkV(fx.st.a), C.sa * atkV(fx.st.s)) / C.top;
+    return Math.max(h[0] * atkV(fx.st.a), h[1] * atkV(fx.st.s), h[2] * atkV(fx.st.d), h[3] * hi) * spdAt(fx.st.e, i) * fx.defv * fx.turn * fx.hp;
   };
   const fxBase = setupFx(baseSet, C);
   const fb = Array.from(bm, (_, i) => f(hitWith(i, [bh[0][i], bh[1][i], bh[2][i], bh[3][i]], fxBase) * hzMul(i, baseHz)));
@@ -544,7 +546,7 @@ function render() {
   const s = R.singles.find(x => x.c.key === sel), det = $('det');
   if (!s) det.innerHTML = '<p class="note">Nothing to add.</p>';
   else if (s.c.cat === 2) {
-    const fx = setupFx([s.c], C), boosts = [['a', 'physical'], ['s', 'special'], ['d', 'Body Press']].filter(([k]) => fx.st[k]).map(([k, w]) => `×${+stageMult(fx.st[k]).toFixed(2)} on ${w} hits`);
+    const fx = setupFx([s.c], C), boosts = [['a', 'physical'], ['s', 'special'], ['d', 'Body Press']].filter(([k]) => fx.st[k]).map(([k, w]) => `×${+atkV(fx.st[k]).toFixed(2)} on ${w} hits`);
     const alts = R.singles.filter(x => x.c.cat === 2 && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>
