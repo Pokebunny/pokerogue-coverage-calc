@@ -34,8 +34,16 @@ const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
 let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000;
-const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',nature:'',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
+// Natures: [raised, lowered] (×1.1 / ×0.9, applied to base stats)
+const NATURES = {Hardy: [], Lonely: ['at', 'df'], Brave: ['at', 'sp'], Adamant: ['at', 'sa'], Naughty: ['at', 'sd'],
+  Bold: ['df', 'at'], Relaxed: ['df', 'sp'], Impish: ['df', 'sa'], Lax: ['df', 'sd'],
+  Timid: ['sp', 'at'], Hasty: ['sp', 'df'], Jolly: ['sp', 'sa'], Naive: ['sp', 'sd'],
+  Modest: ['sa', 'at'], Mild: ['sa', 'df'], Quiet: ['sa', 'sp'], Rash: ['sa', 'sd'],
+  Calm: ['sd', 'at'], Gentle: ['sd', 'df'], Sassy: ['sd', 'sp'], Careful: ['sd', 'sa']};
+const NAT_STAT = {at: 'Atk', df: 'Def', sa: 'Sp. Atk', sd: 'Sp. Def', sp: 'Speed'};
+const natLabel = n => NATURES[n].length ? `${n} (+${NAT_STAT[NATURES[n][0]]} −${NAT_STAT[NATURES[n][1]]})` : `${n} (no change)`;
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
 let sel = null;
@@ -189,18 +197,20 @@ function sideEffects(mv, C) {
 function ctx() {
   const m = byName.get(key(S.mon || '')) || null;
   const A = new Set([S.ab, S.pas && m ? m.p : ''].filter(Boolean));
-  let at = m ? m.at : 100;
-  const sa = m ? m.sa : 100;
-  if (A.has('Huge Power') || A.has('Pure Power')) at *= 2;
-  if (A.has('Gorilla Tactics') || A.has('Hustle')) at *= 1.5;
+  const atMul = (A.has('Huge Power') || A.has('Pure Power') ? 2 : 1) * (A.has('Gorilla Tactics') || A.has('Hustle') ? 1.5 : 1);
+  // Nature: the one picked, else Adamant for physical attackers and Modest for special ones
+  const natDef = m && m.at * atMul < m.sa ? 'Modest' : 'Adamant', nature = NATURES[S.nature] ? S.nature : natDef;
+  const nm = k => NATURES[nature][0] === k ? 1.1 : NATURES[nature][1] === k ? 0.9 : 1;
+  const at = (m ? m.at : 100) * nm('at') * atMul, sa = (m ? m.sa : 100) * nm('sa');
+  const df = (m ? m.df : 100) * nm('df'), sd = (m ? m.sd : 100) * nm('sd');
   // frail: how much a hit taken first hurts, from base HP × defenses against the median (0.5 to 1.5)
-  const frail = m ? Math.max(0.5, Math.min(1.5, MED_BULK / (m.hp * (m.df + m.sd)))) : 1;
-  const sp = m ? m.sp : MED_SP, T = boostAttacks();
+  const frail = m ? Math.max(0.5, Math.min(1.5, MED_BULK / (m.hp * (df + sd)))) : 1;
+  const sp = (m ? m.sp : MED_SP) * nm('sp'), T = boostAttacks();
   // Speed value of a stage change against one target, and averaged over the targets
   const spd = (st, r) => st ? 1 + 0.3 * frail * (pFirst(sp * stageMult(st), r.m.sp ?? MED_SP) - pFirst(sp, r.m.sp ?? MED_SP)) : 1;
   const R = rowsFor(), W = R.reduce((t, r) => t + r.w, 0), memo = {};
   const spv = st => memo[st] ??= R.reduce((t, r) => t + r.w * spd(st, r), 0) / W;
-  return {m, A, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df: m ? m.df : 100, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
+  return {m, A, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df, nature, natDef, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a))};
 }
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
@@ -517,6 +527,8 @@ function renderControls(C) {
   const abl = C.m ? [...new Set(C.m.a.filter(Boolean))] : ATK_ABILITIES;
   $('ab').innerHTML = ['<option value="">No ability</option>', ...abl.map(a => `<option>${esc(a)}</option>`)].join('');
   $('ab').value = abl.includes(S.ab) ? S.ab : '';
+  $('nature').innerHTML = [`<option value="">${esc(natLabel(C.natDef))}, the default</option>`, ...Object.keys(NATURES).map(n => `<option value="${n}">${esc(natLabel(n))}</option>`)].join('');
+  $('nature').value = NATURES[S.nature] ? S.nature : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
   for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).value = S[id];
@@ -583,7 +595,7 @@ function render() {
 function setMon(name) {
   const m = byName.get(key(name));
   if (!m || m.n === S.mon) return false;
-  S.mon = m.n; S.stab = [...m.t]; S.pin = []; S.drop = []; S.ab = m.a.find(Boolean) || '';
+  S.mon = m.n; S.stab = [...m.t]; S.pin = []; S.drop = []; S.ab = m.a.find(Boolean) || ''; S.nature = '';
   return true;
 }
 
@@ -615,6 +627,7 @@ function init() {
   $('target').addEventListener('change', e => { const t = byName.get(key(e.target.value)); if (t && t.n !== S.target) { S.target = t.n; render(); } });
   $('mode').addEventListener('change', e => { S.mode = e.target.value; S.pin = []; render(); });
   $('ab').addEventListener('change', e => { S.ab = e.target.value; render(); });
+  $('nature').addEventListener('change', e => { S.nature = e.target.value; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
   for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
