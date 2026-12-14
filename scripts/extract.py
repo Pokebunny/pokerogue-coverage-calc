@@ -110,6 +110,7 @@ SKIP = {'FAKE_OUT', 'FIRST_IMPRESSION', 'DREAM_EATER', 'BELCH', 'LAST_RESORT', '
         'STEEL_ROLLER', 'SNORE', 'FOCUS_PUNCH', 'HIDDEN_POWER', 'NATURAL_GIFT', 'REVELATION_DANCE',
         'FRUSTRATION', 'SHELL_TRAP', 'FOUL_PLAY', 'BEAT_UP', 'FLING', 'PRESENT', 'BIDE', 'UPPER_HAND'}
 HITS = {'TWO': 2, 'THREE': 3, 'TEN': 10}
+REGIONAL = {'ALOLA': 'Alolan', 'GALAR': 'Galarian', 'HISUI': 'Hisuian', 'PALDEA': 'Paldean'}
 STAT_CODE = {'ATK': 'a', 'SPATK': 's', 'DEF': 'd', 'SPDEF': 'f', 'SPD': 'e'}
 msrc = (SRC / 'data/moves/move.ts').read_text()
 starts = [m.start() for m in re.finditer(r'\n    new \w+\(', msrc)] + [len(msrc)]
@@ -145,7 +146,8 @@ for a, b in zip(starts, starts[1:]):
                       ('F', 'FreezeDryAttr'), ('A', 'NeutralDamageAgainstFlyingTypeAttr'),
                       ('P', 'FlyingTypeMultiplierAttr'), ('e', chance > 0), ('D', 'DefAtkAttr'),
                       ('X', 'CategoryAttr'), ('M', '.ignoresAbilities()'), ('I', 'MultiHitPowerIncrementAttr'),
-                      ('H', '.checkAllHits()'), ('Z', 'BattlerTagType.FRENZY'), ('K', 'MissEffectAttr, crashDamageFunc')):
+                      ('H', '.checkAllHits()'), ('Z', 'BattlerTagType.FRENZY'), ('K', 'MissEffectAttr, crashDamageFunc'),
+                      ('S', 'AddArenaTrapTagHitAttr, ArenaTagType.STEALTH_ROCK'), ('T', 'AddArenaTrapTagHitAttr, ArenaTagType.SPIKES')):
         if pat is True or (isinstance(pat, str) and pat in chunk):
             fl += flag
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
@@ -251,6 +253,9 @@ mons, seen = [], set()
 for sid, d in species.items():
     base = form_attrs(d['top'])
     sname = names['pokemon'].get(camel(sid)) or sid.replace('_', ' ').title()
+    region = sid.split('_')[0]
+    if region in REGIONAL and '_' in sid:
+        sname = f'{REGIONAL[region]} {sname}'
     variants = [('', None, base)]
     if d['forms']:
         variants = []
@@ -294,6 +299,15 @@ for sid, d in species.items():
             n=label, id=sid, t=attrs['types'], a=attrs['abilities'], p=passive, at=attrs['atk'], sa=attrs['spa'], df=attrs['df'],
             fe=0 if d['evos'] else 1,
             l=[[move_index[m], s + (str(lv) if lv else '')] for m, (s, lv) in sorted(learn.items(), key=lambda x: move_index[x[0]])]))
+
+# Regional forms share their English name with the original; label any leftover clash by its id.
+clash = {}
+for m in mons:
+    clash.setdefault(m['n'], []).append(m)
+for group in clash.values():
+    if len(group) > 1 and len({m['id'] for m in group}) > 1:
+        for m in group[1:]:
+            m['n'] += f" ({m['id'].replace('_', ' ').title()})"
 
 # ---- bosses -------------------------------------------------------------------
 tc = (SRC / 'data/trainers/trainer-config.ts').read_text()

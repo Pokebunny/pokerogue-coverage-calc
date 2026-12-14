@@ -21,6 +21,7 @@ const fmt = g => { const p = (2 ** g - 1) * 100; return p < 0.05 ? '0%' : '+' + 
 const n = x => Math.round(x);
 const tag = (t, txt) => `<span class="tag" style="background:${COL[t]}">${esc(txt ?? t)}</span>`;
 const norm = s => (s || '').replace(/’/g, "'");
+const key = s => norm(s).trim().toLowerCase();
 
 let T, CH, MOVES, TMT, mons, byName;
 const DEF = {lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
@@ -108,6 +109,8 @@ function statEffects(mv, C) {
 // buy, since a run only heals you between some battles.
 function sideEffects(mv, C) {
   const A = C.A, se = statEffects(mv, C);
+  const hz = mv.fl.includes('S') ? 'Stealth Rock' : mv.fl.includes('T') ? 'Spikes' : '';
+  if (hz) se.notes.unshift(A.has('Sheer Force') && mv.mch > 0 ? `no ${hz} (Sheer Force)` : `sets ${hz}`);
   let x = mv.fl.includes('C') || mv.fl.includes('R') ? 0.5 : 1;
   if (S.draw !== 'on') return {x, notes: se.notes};
   if (mv.recoil && !(A.has('Rock Head') && !mv.fl.includes('h')) && !A.has('Magic Guard')) x *= 1 - 1.2 * mv.recoil;
@@ -117,7 +120,7 @@ function sideEffects(mv, C) {
 }
 
 function ctx() {
-  const m = byName.get((S.mon || '').toLowerCase()) || null;
+  const m = byName.get(key(S.mon || '')) || null;
   const A = new Set([S.ab, S.pas && m ? m.p : ''].filter(Boolean));
   let at = m ? m.at : 100;
   const sa = m ? m.sa : 100;
@@ -206,14 +209,32 @@ function movePool(C) {
 }
 const catOK = m => S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
 
-function baseMoves(C, pool) {
+// Entry hazards. In PokeRogue they stay up on the enemy side across wild battles until a trainer
+// battle or a new biome, so later targets arrive chipped and every move gains. Uptime is an estimate:
+// about half of wild targets, most of a trainer's team.
+function hazardOf(mv, C) {
+  if (S.draw !== 'on' || (C.A.has('Sheer Force') && mv.mch > 0)) return '';
+  return mv.fl.includes('S') ? 'S' : mv.fl.includes('T') ? 'T' : '';
+}
+function hazardTable(R) {
+  const u = S.pool === 'e4' || S.pool === 'gym' ? 0.8 : 0.5;
+  const chip = (r, h) => {
+    if (r.abs.includes('Magic Guard')) return 0;
+    if (h === 'S') return Math.min(0.5, 0.125 * r.m.t.reduce((p, d) => p * CH[d].Rock, 1));
+    return r.m.t.includes('Flying') || r.abs.includes('Levitate') ? 0 : 0.125;
+  };
+  const t = h => Float64Array.from(R, r => (1 / (1 - chip(r, h))) ** u);
+  return {S: t('S'), T: t('T')};
+}
+
+function baseMoves(C, pool, bonus = () => 1) {
   const byKey = new Map(pool.map(m => [m.key, m]));
   const pinned = S.pin.map(k => byKey.get(k)).filter(Boolean).map(m => eff(m, C));
   const auto = [];
   for (const t of S.stab) {
     if (S.drop.includes(t) || pinned.some(m => m.type === t)) continue;
     let best = null;
-    for (const m of pool) { const e = eff(m, C); if (e.type === t && catOK(e) && (!best || e.k > best.k)) best = e; }
+    for (const m of pool) { const e = eff(m, C); if (e.type === t && catOK(e) && (!best || e.k * bonus(e) > best.k * bonus(best))) best = e; }
     if (best) auto.push({...best, auto: 1});
   }
   return [...auto, ...pinned];
@@ -221,20 +242,25 @@ function baseMoves(C, pool) {
 
 function compute() {
   const C = ctx(), R = rowsFor(), W = R.reduce((s, r) => s + r.w, 0);
-  const pool = movePool(C);
-  const base = baseMoves(C, pool), baseKeys = new Set(base.map(m => m.key));
-  const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m)).map(m => eff(m, C));
+  const pool = movePool(C), HZ = hazardTable(R);
+  const hzMean = {};
+  for (const h of ['S', 'T']) hzMean[h] = 2 ** (R.reduce((s, r, i) => s + r.w * Math.log2(HZ[h][i]), 0) / W);
+  const base = baseMoves(C, pool, e => hzMean[hazardOf(e, C)] || 1), baseKeys = new Set(base.map(m => m.key));
+  const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m)).map(m => ({...eff(m, C), hz: hazardOf(m, C)}));
+  const baseHz = [...new Set(base.map(m => hazardOf(m, C)).filter(Boolean))];
+  const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
   const N = R.length, bi = new Float64Array(N), bm = new Float64Array(N);
   R.forEach((r, i) => { for (const m of base) { const x = mult(m, r.m.t, r.abs, C); if (x > bm[i]) bm[i] = x; if (x * m.k > bi[i]) bi[i] = x * m.k; } });
-  const fb = Array.from(bi, f);
+  const fb = Array.from(bi, (x, i) => f(x * hzMul(i, baseHz)));
   const ci = cands.map(c => { const a = new Float64Array(N), b = new Float64Array(N); R.forEach((r, i) => { b[i] = mult(c, r.m.t, r.abs, C); a[i] = b[i] * c.k; }); return {a, b}; });
   const score = J => {
     let g = 0, fix = 0, se = 0;
+    const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
     for (let i = 0; i < N; i++) {
       let x = bi[i], y = bm[i];
       for (const j of J) { if (ci[j].a[i] > x) x = ci[j].a[i]; if (ci[j].b[i] > y) y = ci[j].b[i]; }
       const w = R[i].w;
-      g += w * (f(x) - fb[i]);
+      g += w * (f(x * hzMul(i, H)) - fb[i]);
       if (bm[i] < 1 && y >= 1) fix += w;
       if (bm[i] < 2 && y >= 2) se += w;
     }
@@ -244,7 +270,7 @@ function compute() {
   // one row per type (its best move), plus moves with their own type rules
   const best = new Map();
   for (const s of singles) {
-    const key = /[FAP]/.test(s.c.fl) ? s.c.key : s.c.type;
+    const key = /[FAPST]/.test(s.c.fl) ? s.c.key : s.c.type;
     if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
   }
   const top = [...best.values()].sort((a, b) => b.g - a.g || b.c.k - a.c.k);
@@ -328,6 +354,7 @@ function render() {
     const fixes = groups(R, i => R.bm[i] < 1 && d.b[i] >= 1), ses = groups(R, i => R.bm[i] >= 1 && R.bm[i] < 2 && d.b[i] >= 2);
     const alts = R.singles.filter(x => x.c.type === s.c.type && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
+      ${s.c.hz ? `<p class="note">Includes the ${s.c.hz === 'S' ? 'Stealth Rock' : 'Spikes'} chip on targets that come in after it, which helps all your moves: counted as up for ${S.pool === 'e4' || S.pool === 'gym' ? 'most of a trainer\'s team' : 'about half of wild targets'}.</p>` : ''}
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div><div><b>${n(s.fix)}</b>walls broken</div><div><b>${n(s.se)}</b>new super-effective</div></div>
       <h3>Walls it breaks</h3>${grpHtml(fixes, 6)}<h3>Neutral targets it now hits super effectively</h3>${grpHtml(ses, 6)}
       ${alts.length ? `<h3>Other ${esc(s.c.type)} moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
@@ -340,7 +367,7 @@ function render() {
 }
 
 function setMon(name) {
-  const m = byName.get(name.trim().toLowerCase());
+  const m = byName.get(key(name));
   if (!m || m.n === S.mon) return false;
   S.mon = m.n; S.stab = [...m.t]; S.pin = []; S.drop = []; S.ab = m.a.find(Boolean) || '';
   return true;
@@ -366,7 +393,7 @@ function init() {
     render();
   });
   $('add').addEventListener('change', e => {
-    const pool = movePool(ctx()), m = pool.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+    const pool = movePool(ctx()), m = pool.find(x => key(x.name) === key(e.target.value));
     if (m) { S.pin = [...S.pin.filter(k => k !== m.key), m.key]; e.target.value = ''; render(); }
   });
   $('mon').addEventListener('change', e => { if (setMon(e.target.value)) render(); });
@@ -397,8 +424,8 @@ let D;
   }
   T = D.types; CH = D.chart; MOVES = D.moves; TMT = D.tmTier;
   mons = D.mons.map(m => ({...m, t: m.t.map(i => T[i]), a: m.a.map(norm), p: norm(m.p)}));
-  byName = new Map(mons.map(m => [m.n.toLowerCase(), m]));
-  if (!byName.has((S.mon || '').toLowerCase()) && S.mode === 'learn') { setMon(DEF.mon); }
+  byName = new Map(mons.map(m => [key(m.n), m]));
+  if (!byName.has(key(S.mon || '')) && S.mode === 'learn') { setMon(DEF.mon); }
   init();
 })();
 }
