@@ -1,6 +1,6 @@
 # PokeRogue Moveset Planner
 
-Live at https://pokebunny.github.io/pokerogue-coverage-calc/
+Live at https://pokebunny.github.io/pokerogue-moveset-planner/
 
 A moveset planner for [PokeRogue](https://pokerogue.net). Most coverage
 calculators treat every move type the same. This one assumes your Pokémon's
