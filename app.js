@@ -48,7 +48,7 @@ const key = s => norm(s).trim().toLowerCase();
 let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000, MED_AT = 90, MED_HB = 1e5;
 // Bulk at level 100 (average IVs): HP × mean defense. Base-stat products underrate HP, which gains 110 more.
 const bulk100 = (hp, df, sd) => (2 * hp + 125) * (df + sd + 20);
-const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',nature:'',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',nature:'',tera:'',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 // Natures: [raised, lowered] (×1.1 / ×0.9, applied to base stats)
 const NATURES = {Hardy: [], Lonely: ['at', 'df'], Brave: ['at', 'sp'], Adamant: ['at', 'sa'], Naughty: ['at', 'sd'],
@@ -251,15 +251,22 @@ function ctx() {
   const wxAb = [...A].find(a => WEATHER_AB[a]) || '', nat = {at, df, sa, sd, sp};
   const proto = Object.keys(nat).reduce((a, b) => nat[b] > nat[a] ? b : a);
   return {m, A, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df, nature, natDef, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a)),
-    types: m ? m.t : [], hb, wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: Math.min(1, 5 / T), proto};
+    types: m ? m.t : [], hb, tera: ORDER.includes(S.tera) ? S.tera : '', wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: Math.min(1, 5 / T), proto};
 }
+
+// STAB, as PokeRogue adds it up: +0.5 for your own types, +0.5 more with Adaptability (own types only), and
+// +0.5 for your Tera type, up to ×2.25. Tera into one of your types: ×2; into a new type: ×1.5.
+const stabOf = (type, C) => Math.min(2.25, (S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1) + (C.tera === type ? 0.5 : 0));
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
 function eff(mv, C) {
   // Wide Lens adds 5 points per lens to the move's base accuracy (max 3 lenses); Hustle multiplies after.
   let type = mv.type, pm = 1, acc = Math.min(100, mv.acc + 5 * (+S.lens || 0));
   const mvType = mv.type;
+  if (C.tera && mv.name === 'Tera Blast') type = C.tera;
   for (const a of C.A) if (ATE[a] && type === 'Normal') { type = ATE[a]; pm *= 1.2; }
+  // Terastallized, single-hit moves of your Tera type without priority have at least 60 power
+  if (C.tera === type && mv.power > 0 && mv.power < 60 && (mv.pri || 0) <= 0 && mv.hits === 1) pm *= 60 / mv.power;
   if (C.A.has('Liquid Voice') && mv.fl.includes('d')) type = 'Water';
   if (C.A.has('Technician') && mv.power <= 60) pm *= 1.5;
   for (const a of C.A) {
@@ -269,7 +276,7 @@ function eff(mv, C) {
   if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
   acc = C.A.has('No Guard') ? 100 : Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
-  const stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
+  const stab = stabOf(type, C);
   if (mv.fl.includes('j')) pm *= 1.3;
   // Knock Off: most targets hold an item, and trainer teams nearly always do
   if (mv.fl.includes('Q')) pm *= trainerLike() ? 1.5 : 1.4;
@@ -304,7 +311,7 @@ function inWeather(e, C, w) {
   const heavy = w.endsWith('!'), wx = e.wx || '';
   let type = e.type, stab = e.stab, k = e.k;
   if (wx.includes('B')) {
-    type = WEATHER_BALL[b]; stab = S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1;
+    type = WEATHER_BALL[b]; stab = stabOf(type, C);
     k *= 2 / (C.A.has('Technician') ? 1.5 : 1) / (e.type !== e.mvType && e.type !== 'Normal' ? 1.2 : 1);
   }
   if (type === 'Fire') k *= b === 'sun' ? 1.5 : b === 'rain' ? (heavy ? 0 : 0.5) : 1;
@@ -667,7 +674,6 @@ function renderControls(C) {
   $('mon').value = S.mon || '';
   $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa} · Speed ${C.m.sp}${C.m.p ? ' · Passive: ' + C.m.p : ''}${C.wx ? ` · ${C.wxAb} sets ${WEATHER_NAME[C.wx]} (counted on ${Math.round(C.wxU * 100)}% of attacks)` : ''}`
     : S.mode === 'learn' ? 'Pick a Pokémon to see the moves it can learn.' : '';
-  for (const el of document.querySelectorAll('#stab .chip')) el.setAttribute('aria-pressed', S.stab.includes(el.dataset.t));
   for (const el of document.querySelectorAll('#src .chip')) el.setAttribute('aria-pressed', S.src.includes(el.dataset.t));
   const abl = C.m ? [...new Set(C.m.a.filter(Boolean))] : ATK_ABILITIES;
   $('ab').innerHTML = ['<option value="">No ability</option>', ...abl.map(a => `<option>${esc(a)}</option>`)].join('');
@@ -676,7 +682,8 @@ function renderControls(C) {
   $('nature').value = NATURES[S.nature] ? S.nature : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
-  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).value = S[id];
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera']) $(id).value = S[id];
+  $('teranote').hidden = !C.tera;
   $('defpas').checked = S.defpas;
   $('tgtbox').hidden = S.pool !== 'one';
   const t = byName.get(key(S.target)) || byName.get(key(DEF.target));
@@ -791,17 +798,16 @@ function render() {
 function setMon(name) {
   const m = byName.get(key(name));
   if (!m || m.n === S.mon) return false;
-  S.mon = m.n; S.stab = [...m.t]; S.pin = []; S.drop = []; S.ab = m.a.find(Boolean) || ''; S.nature = '';
+  S.mon = m.n; S.stab = [...m.t]; S.pin = []; S.drop = []; S.ab = m.a.find(Boolean) || ''; S.nature = ''; S.tera = '';
   return true;
 }
 
 function init() {
   $('ver').textContent = D.source.commit ? `at commit ${D.source.commit} (${D.source.date})` : '';
-  $('stab').innerHTML = ORDER.map(t => `<button class="chip" data-t="${t}" style="--c:${COL[t]}" aria-pressed="false">${t}</button>`).join('');
+  $('tera').innerHTML = '<option value="">Not Terastallized</option>' + ORDER.map(t => `<option>${t}</option>`).join('');
   $('src').innerHTML = SOURCES.map(([k, l]) => `<button class="chip" data-t="${k}" style="--c:var(--red)" aria-pressed="false">${l}</button>`).join('');
   $('monlist').innerHTML = mons.map(m => `<option value="${esc(m.n)}">`).join('');
   const tog = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
-  $('stab').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; S.stab = tog(S.stab, c.dataset.t); S.drop = S.drop.filter(t => S.stab.includes(t)); render(); });
   $('src').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; S.src = tog(S.src, c.dataset.t); render(); });
   $('rank').addEventListener('click', e => {
     const a = e.target.closest('[data-add]');
@@ -827,7 +833,7 @@ function init() {
   $('plan').addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (!b) return; const p = planRes[+b.dataset.plan]; S.cat = p.cat; S.nature = p.nature; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
-  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
   render();
 }
 
@@ -861,6 +867,8 @@ let D;
   const hbs = mons.filter(m => m.fe).map(m => bulk100(m.hp, m.df, m.sd)).sort((a, b) => a - b);
   MED_HB = hbs[hbs.length >> 1] || 1e5;
   if (!byName.has(key(S.mon || '')) && S.mode === 'learn') { setMon(DEF.mon); }
+  const m0 = byName.get(key(S.mon || ''));
+  if (m0) { S.stab = [...m0.t]; S.drop = S.drop.filter(t => S.stab.includes(t)); }
   try { init(); } catch (e) {
     $('nowline').textContent = 'Something went wrong starting the planner. Try reloading the page.';
     throw e;

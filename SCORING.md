@@ -39,7 +39,8 @@ its power.
 
 - **Attacking stat** is relative to your better one, after your nature and
   abilities like Huge Power.
-- **STAB** is ×1.5, or ×2 with Adaptability.
+- **STAB** is ×1.5, or ×2 with Adaptability. Your STAB types are your
+  Pokémon's own; a Tera type adds to them (below).
 - **Abilities on both sides** count: Levitate, Flash Fire, Thick Fat, Filter,
   Fluffy, Wonder Guard, Bulletproof and so on on the target; Technician,
   Pixilate and the other -ate abilities, Tough Claws, Sheer Force, Tinted Lens,
@@ -96,6 +97,24 @@ One-hit-KO moves are left out: bosses and higher-level targets are immune.
 | Avalanche, Revenge | Doubled three times in four (the target usually hits first) |
 | Bolt Beak, Fishious Rend | Doubled by your chance of moving first |
 | Moves hitting both foes | ×1.05 (×0.95 if they also hit your partner) |
+
+## Tera
+
+Pick a Tera type under More options to score the moveset as Terastallized for
+every attack. In PokeRogue a Tera Orb gives one Tera every 10 waves, and it
+ends at the next trainer battle or new biome, so this fits the fights you save
+it for rather than every wild battle.
+
+| Tera type | STAB on it |
+|---|---|
+| One of your types | ×2 (×2.25 with Adaptability, the cap) |
+| A new type | ×1.5 (Adaptability doesn't apply to it); your own types keep theirs |
+
+- Tera Blast becomes your Tera type, physical or special by your higher attack.
+- Your Tera-type moves under 60 power are raised to 60 (single-hit moves
+  without priority).
+- Only offense is counted: the type change to your defenses isn't. Stellar
+  isn't offered.
 
 ## Speed and priority
 
@@ -277,6 +296,6 @@ its best are listed under it as close, for rows that add at least 1%.
 
 ## Not modelled
 
-Tera, terrain, items, weather you don't set yourself (biome weather), what
+Tera's effect on your defenses, Stellar Tera, terrain, items, weather you don't set yourself (biome weather), what
 weather does to the damage you take, and moves whose power or type depends on
 the situation (those with a nominal power are marked "varies").

@@ -125,8 +125,6 @@ footer a{color:inherit}
 <div><label class="f" for="nature">Nature</label><select id="nature"></select></div>
 <div><label class="f" for="lens">Wide Lens</label>
 <select id="lens"><option value="0">None</option><option value="1">1 (+5 accuracy)</option><option value="2">2 (+10 accuracy)</option><option value="3">3 (+15 accuracy)</option></select></div>
-<div><label class="f" for="crit">Crit boosts</label>
-<select id="crit"><option value="0">None</option><option value="1">+1 stage (Scope Lens or Dire Hit)</option><option value="2">+2 stages (both, or a Leek)</option></select></div>
 <div><label class="f" for="pool">Score against</label>
 <select id="pool"><option value="fe">Fully evolved Pokémon</option><option value="all">All Pokémon and forms</option><option value="e4">Elite Four and Champion teams</option><option value="gym">Gym leader teams (evolved)</option><option value="combo">Every type combo once</option><option value="one">One Pokémon</option></select></div>
 <div id="tgtbox" hidden><label class="f" for="target">Target</label>
@@ -135,7 +133,10 @@ footer a{color:inherit}
 </div>
 <details id="more"><summary>More options</summary>
 <div class="opts" style="margin-top:4px">
-<div class="wide"><span class="f">STAB types</span><div class="chips" id="stab"></div></div>
+<div><label class="f" for="tera">Tera type</label><select id="tera"></select>
+<p class="note" id="teranote" hidden style="margin:6px 0 0">Scored as Terastallized for every attack. PokeRogue gives one Tera every 10 waves, so this fits the fights you save it for.</p></div>
+<div><label class="f" for="crit">Crit boosts</label>
+<select id="crit"><option value="0">None</option><option value="1">+1 stage (Scope Lens or Dire Hit)</option><option value="2">+2 stages (both, or a Leek)</option></select></div>
 <div><label class="f" for="cat">Attacks with</label>
 <select id="cat"><option value="auto">Either, weighted by its stats</option><option value="phys">Physical moves only</option><option value="spec">Special moves only</option></select></div>
 <div><label class="f" for="defab">Their abilities</label>
@@ -177,8 +178,8 @@ footer a{color:inherit}
 
 <footer class="band"><div class="wrap note">
 <p><b>How it works.</b> Your best STAB moves go in first. Every other move is scored on how much more damage your moveset does across the targets you pick, using your best move against each one. Breaking through a resistance counts as much as turning a neutral hit super effective, which is why coverage against what resists your STAB ranks highest.</p>
-<p>Boosting and healing moves multiply all your hits instead, for the few attacks they last; a moveset gets one of each. Accuracy, crits, priority, recoil, draining, statuses, your nature and ability, and weather you set yourself all adjust the numbers. The physical, special and mixed plans compare full movesets on total damage.</p>
-<p><a href="https://github.com/Pokebunny/pokerogue-moveset-planner/blob/main/SCORING.md">Full details of the scoring</a>. Not modelled: Tera, terrain, items and biome weather. Data is read from PokeRogue's source code <span id="ver"></span> (<a href="https://github.com/pagefaultgames/pokerogue">pagefaultgames/pokerogue</a>, AGPL-3.0). This is a fan tool, not affiliated with PokeRogue.</p>
+<p>Boosting and healing moves multiply all your hits instead, for the few attacks they last; a moveset gets one of each. Accuracy, crits, priority, recoil, draining, statuses, your nature, ability and Tera type, and weather you set yourself all adjust the numbers. The physical, special and mixed plans compare full movesets on total damage.</p>
+<p><a href="https://github.com/Pokebunny/pokerogue-moveset-planner/blob/main/SCORING.md">Full details of the scoring</a>. Not modelled: Tera's effect on your defenses, terrain, items and biome weather. Data is read from PokeRogue's source code <span id="ver"></span> (<a href="https://github.com/pagefaultgames/pokerogue">pagefaultgames/pokerogue</a>, AGPL-3.0). This is a fan tool, not affiliated with PokeRogue.</p>
 </div></footer>
 <script src="app.js"></script>
 </body>
