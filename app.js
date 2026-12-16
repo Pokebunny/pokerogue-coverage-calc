@@ -82,7 +82,7 @@ function powerLabel(m) {
 }
 function drawbacks(m) {
   const fl = m.fl, out = [];
-  if (m.teraT) out.push(`as ${m.teraT} when you Terastallize into it (${teraShare() >= 1 ? 'counted on every attack' : `counted on ${teraShare() < 0.3 ? 'a fifth' : 'a third'} of attacks, Normal otherwise`})`);
+  if (m.teraT) out.push(`as ${m.teraT} when you Terastallize into it (counted on ${teraShareLabel()}${teraShare() < 1 ? ', Normal otherwise' : ''})`);
   if (m.recoil) out.push(fl.includes('h') ? `costs ${Math.round(m.recoil * 100)}% of max HP` : `${Math.round(m.recoil * 100)}% recoil`);
   if (fl.includes('Z')) out.push('locks in, then confuses');
   if (m.pri) out.push(`${m.pri > 0 ? '+' : '−'}${Math.abs(m.pri)} priority${m.pw === 0.5 ? ' at full HP' : ''}`);
@@ -299,7 +299,7 @@ function eff(mv, C) {
   // on top of expected hits, the chance the first hit lands counts again at power 0.5 (70% -> 0.59 overall).
   const sl = C.A.has('Skill Link'), hf = hitFactor(mv, acc / 100, sl) * Math.min(1, acc / 100) ** 0.5;
   // ng: gain against a target with No Guard, which makes every move hit it too
-  return {...mv, type, mvType, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, hf, ng: hf > 0 ? hitFactor(mv, 1, sl) / hf : 1,
+  return {...mv, raw: mv.raw || mv, type, mvType, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, hf, ng: hf > 0 ? hitFactor(mv, 1, sl) / hf : 1,
     k: mv.power / 80 * pm * crit * hf * stat * se.x};
 }
 
@@ -492,11 +492,12 @@ function boostWindow() {
 const boostEnd = hb => 0.04 + 0.08 / hb;
 const boostAttacks = (hb = 1) => { const p = boostEnd(hb), w = boostWindow(); return (1 - (1 - p) ** w) / p; };
 const boostWhy = () => S.pool === 'e4' || S.pool === 'gym' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
-// Share of attacks made Terastallized, for Tera Blast's Tera types when no Tera type is picked. PokeRogue allows
-// one Tera every 10 waves, lasting until the next trainer battle or biome: against wild targets that's about one
-// boost window in 10 waves (a third); against a gym leader or one Pokémon you'd save it for that fight; the Elite
-// Four and Champion are five fights in 10 waves, so one of five.
+// Share of attacks made Terastallized. PokeRogue allows one Tera every 10 waves, lasting until the next trainer
+// battle or biome: against wild targets, about one boost window in each 10 waves, a third of attacks. Against
+// a gym leader or one Pokémon you'd save it for that fight; the Elite Four and Champion are five fights in 10
+// waves: a fifth. A picked Tera type and Tera Blast's suggested types both count this way.
 const teraShare = () => S.pool === 'one' || S.pool === 'gym' ? 1 : S.pool === 'e4' ? 0.2 : 1 / 3;
+const teraShareLabel = () => ({1: 'every attack', 0.2: 'a fifth of attacks'})[teraShare()] || 'a third of attacks';
 // One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
 const trainerLike = () => S.pool === 'e4' || S.pool === 'gym' || S.pool === 'one';
 const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
@@ -560,11 +561,17 @@ function compute() {
   const baseAtk = base.filter(m => m.cat !== 2), baseBoost = base.filter(isBoost), baseHeal = base.filter(isHeal);
   // Weathers in play: none, the ability's, and any a weather move could set. Hits are worked out in each.
   const WS = [...new Set(['', C.wx, ...[...baseBoost, ...cands].map(m => m.weather)].map(x => x || ''))];
-  const bh = {};
-  for (const w of WS) {
-    const h = bh[w] = [0, 1, 2, 3].map(() => new Float64Array(N));
-    R.forEach((r, i) => { for (const m0 of baseAtk) { const m = inWeather(m0, C, w), x = mult(m, r, C), y = x * m.k * extra(m, r, C), hh = h[skOf(m)]; if (!w && x > bm[i]) bm[i] = x; if (y > hh[i]) hh[i] = y; } });
-  }
+  // With a Tera type picked, attacks are worked out both Terastallized and not (C0), and mixed by teraShare()
+  const teraOn = !!C.tera, C0 = {...C, tera: ''}, offOf = m => teraOn ? eff(m.raw, C0) : m;
+  const baseHits = (list, walls) => {
+    const out = {};
+    for (const w of WS) {
+      const h = out[w] = [0, 1, 2, 3].map(() => new Float64Array(N));
+      R.forEach((r, i) => { for (const m0 of list) { const m = inWeather(m0, C, w), x = mult(m, r, C), y = x * m.k * extra(m, r, C), hh = h[skOf(m)]; if (walls && !w && x > bm[i]) bm[i] = x; if (y > hh[i]) hh[i] = y; } });
+    }
+    return out;
+  };
+  const bh = baseHits(baseAtk, true), bhOff = teraOn ? baseHits(baseAtk.map(offOf), false) : bh;
   // Per target: Unaware ignores your stages (but not your Speed); Speed is judged against this target.
   const spdCache = {}, spdAt = (st, i) => (spdCache[st] ??= Float64Array.from(R, r => C.spd(st, r)))[i];
   const unaware = R.map(r => !C.mold && r.abs.includes('Unaware'));
@@ -577,8 +584,8 @@ function compute() {
   const ci = cands.map(c => {
     if (c.cat === 2) return null;
     const hits = m => { const a = {}; for (const w of WS) { const cw = inWeather(m, C, w); a[w] = Float64Array.from(R, r => mult(cw, r, C) * cw.k * extra(cw, r, C)); } return a; };
-    // A Tera Blast variant also keeps its un-Terastallized hits (Normal), for the attacks made out of Tera
-    return {a: hits(c), plain: c.plain ? hits(c.plain) : null, b: Float64Array.from(R, r => mult(c, r, C)), sk: skOf(c)};
+    // Hits out of Tera too: a Tera Blast variant's are Normal; with a Tera type picked, every move's
+    return {a: hits(c), plain: c.plain ? hits(c.plain) : teraOn ? hits(offOf(c)) : null, variant: !!c.teraT, b: Float64Array.from(R, r => mult(c, r, C)), sk: skOf(c)};
   });
   // Healing: 1 + HEAL_C × heal on every hit, per target and weather (only Strength Sap and the sun/sand heals vary)
   const healArr = new Map();
@@ -596,7 +603,7 @@ function compute() {
     const w = C.wx || wm, u = C.wx ? C.wxU : wm ? Math.min(1, 4 / C.T) : 0;
     let parts = (u >= 1 ? [[w, 1]] : u > 0 ? [['', 1 - u], [w, u]] : [['', 1]]).map(([w, p]) => ({w, p, fx: setupFx(boosts, C, w), bh: bh[w]}));
     // Tera Blast in a Tera type counts as Terastallized on the Tera share of attacks only
-    if (atk.some(c => c.plain)) { const t = teraShare(); parts = parts.flatMap(q => [{...q, p: q.p * t}, {...q, p: q.p * (1 - t), off: true}]).filter(q => q.p > 0); }
+    if (teraOn || atk.some(c => c.variant)) { const t = teraShare(); parts = parts.flatMap(q => [{...q, p: q.p * t}, {...q, p: q.p * (1 - t), off: true, bh: bhOff[q.w]}]).filter(q => q.p > 0); }
     const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
     return {atk, heals, parts, H};
   };
@@ -657,6 +664,8 @@ function compute() {
   combos.sort((a, b) => b.g - a.g);
   const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
   const tb = best.get('teraBlast');
+  // No Tera type adds anything: show it plainly rather than as its first type
+  if (tb && tb.g < 1e-9) tb.c = {...tb.c, name: 'Tera Blast'};
   return {C, R, W, base, cands, singles, top, teraBest: tb && tb.g > 0 ? {t: tb.c.teraT, g: tb.g} : null, combos: combos.slice(0, 6), k, ci, bm, pool, boostLeft, healLeft, close,
     abs: fb.reduce((t, x, i) => t + R[i].w * x, 0) / W + (combos.length ? combos[0].g : 0) + Math.log2(C.top),
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
@@ -698,6 +707,7 @@ function renderControls(C, R) {
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
   for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera']) $(id).value = S[id];
   $('teranote').hidden = !C.tera;
+  $('teranote').textContent = `Counted as Terastallized on ${teraShareLabel()}${teraShare() < 1 ? ', and not the rest of the time' : ''}: PokeRogue gives one Tera every 10 waves, and it ends at the next trainer battle or biome.`;
   // Mark the Tera type that suits Tera Blast best, while none is picked
   for (const o of $('tera').options) o.textContent = !o.value ? 'Not Terastallized' : R.teraBest && R.teraBest.t === o.value ? `${o.value} (best for Tera Blast, ${fmt(R.teraBest.g)})` : o.value;
   $('defpas').checked = S.defpas;

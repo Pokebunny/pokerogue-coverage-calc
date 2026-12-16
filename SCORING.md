@@ -105,10 +105,17 @@ One-hit-KO moves are left out: bosses and higher-level targets are immune.
 
 ## Tera
 
-Pick a Tera type under More options to score the moveset as Terastallized for
-every attack. In PokeRogue a Tera Orb gives one Tera every 10 waves, and it
-ends at the next trainer battle or new biome, so this fits the fights you save
-it for rather than every wild battle.
+Pick a Tera type under More options. PokeRogue gives one Tera every 10 waves,
+and it ends at the next trainer battle or new biome, so attacks are scored
+both Terastallized and not, mixed by the share of attacks a Tera covers:
+
+| Targets | Counted as Terastallized on |
+|---|---|
+| Wild | a third of attacks (about one boost window in each 10 waves) |
+| Elite Four and Champion | a fifth (five fights in 10 waves) |
+| Gym leader, one Pokémon | every attack (you'd save it for that fight) |
+
+While Terastallized:
 
 | Tera type | STAB on it |
 |---|---|
@@ -116,17 +123,14 @@ it for rather than every wild battle.
 | A new type | ×1.5 (Adaptability doesn't apply to it); your own types keep theirs |
 
 - Tera Blast becomes your Tera type, physical or special by your higher attack.
-  Without Terastallizing it stays Normal.
-- **With no Tera type picked**, Tera Blast is tried in every type outside your
-  own and listed as its best one ("Tera Blast (Ice)"), and the Tera type
-  dropdown marks that type. It counts as Terastallized only on the share of
-  attacks a Tera covers, and as Normal Tera Blast on the rest: a third against
-  wild targets (one Tera every 10 waves, lasting about one boost window), a
-  fifth against the Elite Four and Champion (five fights in 10 waves), and all
-  of them against a gym leader or one Pokémon, which you'd save it for. Adding
-  it picks that Tera type.
+  Out of Tera it stays Normal.
 - Your Tera-type moves under 60 power are raised to 60 (single-hit moves
   without priority).
+- **With no Tera type picked**, Tera Blast is tried in every type outside your
+  own and listed as its best one ("Tera Blast (Ice)"), counted the same way;
+  the Tera type dropdown marks that type, and adding it picks the type. Your
+  own types are left out, since Terastallizing into one also boosts your other
+  moves of it, which a lone Tera Blast doesn't capture.
 - Only offense is counted: the type change to your defenses isn't. Stellar
   isn't offered.
 
