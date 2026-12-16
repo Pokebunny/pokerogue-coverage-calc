@@ -51,9 +51,8 @@ It's a static site: `index.html`, `app.js` and the data file. Serve the folder
 with something like `python3 -m http.server` and open http://localhost:8000.
 Opening `index.html` directly from disk won't load the data.
 
-Every push to `main` deploys it to GitHub Pages
-(`.github/workflows/deploy-pages.yml`), and so does the weekly data update.
-The repository's Pages source must be set to GitHub Actions.
+GitHub Pages serves it straight from the `main` branch, so every push to
+`main` is live within a minute or two.
 
 ## License
 

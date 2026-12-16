@@ -1,7 +1,4 @@
 {
-// The deploy stamps the script's URL with the commit (app.js?v=…); the data is fetched with the same stamp,
-// so a browser never pairs a cached copy of one with a new copy of the other.
-const VER = new URL(document.currentScript ? document.currentScript.src : location.href).searchParams.get('v') || '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const COL = {Normal:'#9fa19f',Fire:'#e62829',Water:'#2980ef',Electric:'#e0ac00',Grass:'#3fa129',Ice:'#3dc7ef',Fighting:'#ff8000',Poison:'#9141cb',Ground:'#915121',Flying:'#81b9ef',Psychic:'#ef4179',Bug:'#91a119',Rock:'#afa981',Ghost:'#704170',Dragon:'#5060e1',Dark:'#624d4e',Steel:'#60a1b8',Fairy:'#ef70ef'};
@@ -837,7 +834,8 @@ function init() {
 let D;
 (async () => {
   try {
-    const res = await fetch('data/pokerogue.json' + (VER ? '?v=' + VER : ''));
+    // Revalidate every load (a 304 when unchanged), so a data update shows up without waiting out the cache
+    const res = await fetch('data/pokerogue.json', {cache: 'no-cache'});
     const reader = res.body.getReader(), chunks = [];
     let got = 0;
     for (;;) {
