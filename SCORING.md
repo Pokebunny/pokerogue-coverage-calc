@@ -14,9 +14,14 @@ so treat them as reasonable defaults, not measurements.
 4. A move's value is how much it raises that score, shown as extra damage
    (+10% means your moveset does about 10% more on average).
 
-The log scale is what makes coverage count most against the Pokémon that
-resist your STAB. Turning a resisted hit into a neutral one is worth about as
-much as turning a neutral hit super effective.
+The log scale means every doubling of your best hit on a target counts the
+same: turning a resisted hit neutral is worth as much as turning a neutral hit
+super effective, and turning a resisted hit super effective (two doublings)
+is worth the most. That is what makes coverage count most against the Pokémon
+that resist your STAB. For example, with Arcanine's Fire STAB against
+Vaporeon, a neutral 80-power coverage move adds +33% (60 → 80) and a
+super-effective one +167% (60 → 160); against Snorlax, which takes Fire
+neutrally, a super-effective one adds +33% (120 → 160).
 
 A target with several possible abilities is split evenly between them.
 "Walled" means your best hit is under ×1 after STAB and abilities, whatever
