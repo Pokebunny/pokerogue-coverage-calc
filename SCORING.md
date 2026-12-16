@@ -47,8 +47,11 @@ its power.
   Pokémon's own; a Tera type adds to them (below).
 - **Abilities on both sides** count: Levitate, Flash Fire, Thick Fat, Filter,
   Fluffy, Wonder Guard, Bulletproof and so on on the target; Technician,
-  Pixilate and the other -ate abilities, Tough Claws, Sheer Force, Tinted Lens,
-  Scrappy, Mold Breaker and so on on yours. Your passive can be added.
+  Pixilate and the other -ate abilities (Dragonize too), Normalize, Tough Claws,
+  Sheer Force, Tinted Lens, Scrappy, Mold Breaker, Fire Mane, Dark and Fairy
+  Aura (×1.33 to their type), Sword and Beads of Ruin (×1.33 to physical or
+  special hits, as the target's Defense or Sp. Def drops), Neuroforce (×1.25
+  on super-effective hits) and so on on yours. Your passive can be added.
 
 ### Accuracy
 
@@ -82,6 +85,7 @@ and Shell Armor block them.
 |---|---|---|
 | Charging, recharging, Burn Up, Double Shock | ×0.5 | A turn lost, or the type used up |
 | Gigaton Hammer, Blood Moon | ×0.75 | Can't be used twice in a row |
+| Glaive Rush | ×0.85 at median bulk (×0.78 to ×0.93) | You take double damage until your next turn |
 | Future Sight, Doom Desire | ×0.6 | Land two turns later |
 | Eruption, Water Spout, Dragon Energy | ×0.85 | Full power only at full HP |
 | Sucker Punch, Thunderclap | ×0.9 | Fail if the target isn't attacking |
@@ -101,6 +105,9 @@ One-hit-KO moves are left out: bosses and higher-level targets are immune.
 | Avalanche, Revenge | Doubled three times in four (the target usually hits first) |
 | Bolt Beak, Fishious Rend | Doubled by your chance of moving first |
 | Moves hitting both foes | ×1.05 (×0.95 if they also hit your partner) |
+| Judgment, Multi-Attack | The type of Arceus's or Silvally's form (Normal for anyone else) |
+| Ivy Cudgel, Raging Bull | The mask's or breed's type on Ogerpon and Paldean Tauros |
+| Steel Beam, Mind Blown | Cost half your max HP, counted like recoil (free with Magic Guard) |
 
 ## Tera
 
@@ -272,6 +279,8 @@ Weather counts only when **you set it yourself**.
   again at each trainer battle and new biome, when weather resets. It lasts 5
   turns, so it covers all of a boost's attacks against wild targets and about
   80% against a tough fight's team.
+- **Mega Sol** makes your own moves act as in sun all the time, whatever the
+  weather, so it counts on every attack.
 - **A weather move** (Sunny Day, Rain Dance, Sandstorm, Hail, Snowscape) takes
   the boosting-move slot, costs a turn, and covers the 4 attacks after it. With
   a weather ability it isn't suggested.

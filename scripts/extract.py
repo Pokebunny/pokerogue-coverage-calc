@@ -125,8 +125,8 @@ for a, b in zip(starts, starts[1:]):
     kind, mid, mtype, cat, power, acc, chance, priority = m.groups()
     power, acc, chance, priority = int(power), int(acc), int(chance), int(priority)
     # OHKO moves carry a placeholder power of 250; bosses are immune and higher-level targets too
-    if (mid in SKIP or mtype not in TYPE_IDX or '.unimplemented()' in chunk or 'SacrificialAttr' in chunk
-            or 'OneHitKOAttr' in chunk):
+    if (mid in SKIP or mtype not in TYPE_IDX or '.unimplemented()' in chunk
+            or re.search(r'\.attr\(SacrificialAttr(OnHit)?\b', chunk) or 'OneHitKOAttr' in chunk):
         continue
     fl = ''
     if power < 0:
@@ -159,7 +159,7 @@ for a, b in zip(starts, starts[1:]):
                       ('n', '.target(MoveTarget.ALL_NEAR_ENEMIES)'), ('N', '.target(MoveTarget.ALL_NEAR_OTHERS)'),
                       ('Q', 'i => i.isTransferable).length > 0 ? 1.5'), ('L', '.attr(LeechSeedAttr)'),
                       ('V', '.attr(TurnDamagedDoublePowerAttr)'), ('Y', '.attr(DefDefAttr)'),
-                      ('W', '.attr(ShellSideArmCategoryAttr)')):
+                      ('W', '.attr(ShellSideArmCategoryAttr)'), ('k', 'BattlerTagType.RECEIVE_DOUBLE_DAMAGE')):
         if pat is True or (isinstance(pat, str) and pat in chunk):
             fl += flag
     name = names['move'].get(camel(mid), {}).get('name') or mid.replace('_', ' ').title()
@@ -170,6 +170,8 @@ for a, b in zip(starts, starts[1:]):
         recoil = float(rc.group(2) or 0.25)
         if rc.group(1) == 'true':
             fl += 'h'
+    if '.attr(HalfSacrificialAttr)' in chunk:  # Steel Beam, Mind Blown: half your max HP
+        recoil, fl = 0.5, fl + 'h'
     # Stat changes: [stats, stages, on user (1) or target (0), chance %]. Accuracy/evasion are left out.
     changes = []
     for sm in re.finditer(r'\.attr\(StatStageChangeAttr,', chunk):

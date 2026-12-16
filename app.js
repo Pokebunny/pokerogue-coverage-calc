@@ -9,10 +9,13 @@ const HALF = {'Thick Fat':['Fire','Ice'],Heatproof:['Fire'],'Water Bubble':['Fir
 const FILTER = new Set(['Filter','Solid Rock','Prism Armor']);
 // Attacker abilities
 const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
-const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric'};
-const TYPEBOOST = {'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
+const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric',Dragonize:'Dragon'};
+const TYPEBOOST = {'Fire Mane':['Fire',1.5],'Dark Aura':['Dark',4/3],'Fairy Aura':['Fairy',4/3],'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard'];
+const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard','Dragonize','Fire Mane','Normalize','Dark Aura','Fairy Aura','Sword of Ruin','Beads of Ruin','Neuroforce','Mega Sol'];
+// Moves whose type is the form's: Arceus and Silvally take their first type, Ogerpon's masks and Paldean Tauros
+// breeds their second
+const FORM_MOVE = {Judgment: /^(Arceus|Silvally)/, 'Multi-Attack': /^(Arceus|Silvally)/, 'Ivy Cudgel': /^Ogerpon/, 'Raging Bull': /^Paldean Tauros/};
 // Secondary effects: value of a certain one, as a share of the hit (flinch only counts when you move first)
 const STATUS_VAL = {brn: 0.2, par: 0.2, psn: 0.12, tox: 0.2, slp: 0.3, frz: 0.3, conf: 0.12, flinch: 0.25};
 const STATUS_NAME = {brn: 'burn', par: 'paralysis', psn: 'poison', tox: 'bad poison', slp: 'sleep', frz: 'freeze', conf: 'confusion', flinch: 'flinch'};
@@ -24,7 +27,8 @@ const AB_SAFE = {Limber: ['par'], Insomnia: ['slp'], 'Vital Spirit': ['slp'], 'S
 // Weather you set yourself. Abilities (or an unlocked passive) set it on switch-in, which PokeRogue repeats at
 // every trainer battle and new biome, so it costs no turn; a move costs one. Either lasts 5 turns.
 // 'sun!' / 'rain!': harsh sun / heavy rain, where Water / Fire attacks fail and weather moves can't replace it.
-const WEATHER_AB = {Drizzle: 'rain', Drought: 'sun', 'Sand Stream': 'sand', 'Snow Warning': 'snow', 'Orichalcum Pulse': 'sun', 'Primordial Sea': 'rain!', 'Desolate Land': 'sun!'};
+// Mega Sol: your own moves always act as in sun, whatever the weather.
+const WEATHER_AB = {Drizzle: 'rain', Drought: 'sun', 'Sand Stream': 'sand', 'Snow Warning': 'snow', 'Orichalcum Pulse': 'sun', 'Primordial Sea': 'rain!', 'Desolate Land': 'sun!', 'Mega Sol': 'sun'};
 const WEATHER_NAME = {sun: 'sun', 'sun!': 'harsh sun', rain: 'rain', 'rain!': 'heavy rain', sand: 'sandstorm', hail: 'hail', snow: 'snow'};
 const WEATHER_SPEED = {Chlorophyll: ['sun'], 'Swift Swim': ['rain'], 'Sand Rush': ['sand'], 'Slush Rush': ['hail', 'snow']};
 const WEATHER_BALL = {sun: 'Fire', rain: 'Water', sand: 'Rock', hail: 'Ice', snow: 'Ice'};
@@ -107,6 +111,7 @@ function drawbacks(m) {
   if (fl.includes('E')) out.push('full power only at full HP');
   if (fl.includes('G')) out.push('fails if the target holds no item');
   if (fl.includes('U')) out.push("fails if the target isn't attacking");
+  if (fl.includes('k')) out.push('you take double damage until your next turn');
   if (fl.includes('K')) out.push('crashes on miss');
   if (fl.includes('C')) out.push('charges');
   if (fl.includes('R')) out.push('recharges');
@@ -237,6 +242,8 @@ function sideEffects(mv, C) {
   if (mv.recoil && !(A.has('Rock Head') && !mv.fl.includes('h')) && !A.has('Magic Guard')) x *= 1 - 1.2 * mv.recoil;
   if (mv.fl.includes('Z')) x *= A.has('Own Tempo') ? 0.8 : 0.6;
   if (mv.fl.includes('K') && !A.has('Magic Guard')) x *= 0.85;
+  // Glaive Rush: you take double damage until your next turn, worse the frailer you are
+  if (mv.fl.includes('k')) x *= 1 - 0.15 * C.frail;
   return {x: x * se.x, notes: se.notes};
 }
 
@@ -263,7 +270,7 @@ function ctx() {
   const wxAb = [...A].find(a => WEATHER_AB[a]) || '', nat = {at, df, sa, sd, sp};
   const proto = Object.keys(nat).reduce((a, b) => nat[b] > nat[a] ? b : a);
   return {m, A, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df, nature, natDef, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a)),
-    types: m ? m.t : [], hb, orb, chip, tera: ORDER.includes(S.tera) ? S.tera : '', wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: Math.min(1, 5 / T), proto};
+    types: m ? m.t : [], hb, orb, chip, tera: ORDER.includes(S.tera) ? S.tera : '', wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: wxAb === 'Mega Sol' ? 1 : Math.min(1, 5 / T), proto};
 }
 
 // The orb held: the one picked, or Auto's (ORB_AB), and none when your type or ability blocks its status
@@ -296,7 +303,9 @@ function eff(mv, C) {
   let type = mv.type, pm = 1, acc = Math.min(100, mv.acc + 5 * (+S.lens || 0));
   const mvType = mv.type;
   if (C.tera && mv.name === 'Tera Blast') type = C.tera;
+  if (C.m && FORM_MOVE[mv.name] && FORM_MOVE[mv.name].test(C.m.n)) type = C.types[/^(Arceus|Silvally)/.test(C.m.n) ? 0 : C.types.length - 1];
   for (const a of C.A) if (ATE[a] && type === 'Normal') { type = ATE[a]; pm *= 1.2; }
+  if (C.A.has('Normalize')) { type = 'Normal'; pm *= 1.2; }
   // Terastallized, single-hit moves of your Tera type without priority have at least 60 power
   if (C.tera === type && mv.power > 0 && mv.power < 60 && (mv.pri || 0) <= 0 && mv.hits === 1) pm *= 60 / mv.power;
   if (C.A.has('Liquid Voice') && mv.fl.includes('d')) type = 'Water';
@@ -310,6 +319,9 @@ function eff(mv, C) {
     const fb = FLAGBOOST[a]; if (fb && mv.fl.includes(fb[0])) pm *= fb[1];
     const tb = TYPEBOOST[a]; if (tb && tb[0] === type) pm *= tb[1];
   }
+  // Sword of Ruin / Beads of Ruin: the target's Defense / Sp. Def ×0.75 (Psyshock and Body Press hit Defense)
+  if (C.A.has('Sword of Ruin') && (mv.cat === 0 || mv.fl.includes('Y'))) pm *= 4 / 3;
+  if (C.A.has('Beads of Ruin') && mv.cat === 1 && !mv.fl.includes('Y')) pm *= 4 / 3;
   if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
   acc = C.A.has('No Guard') ? 100 : Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
@@ -405,6 +417,7 @@ function mult(e, r, C) {
   let x = te * e.stab;
   if (C.A.has('Tinted Lens') && te > 0 && te < 1) x *= 2;
   if (e.fl.includes('o') && te >= 2) x *= 4 / 3;
+  if (C.A.has('Neuroforce') && te >= 2) x *= 1.25;
   if (!C.mold && !e.fl.includes('M')) for (const ab of abs) {
     if (ab === 'Wonder Guard' && te <= 1) return 0;
     if (IMM[ab] === e.type && !(ab === 'Levitate' && e.fl.includes('A'))) return 0;
