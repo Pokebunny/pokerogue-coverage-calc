@@ -553,7 +553,8 @@ function compute() {
   const tbMove = pool.find(m => m.name === 'Tera Blast'), tbK = tbMove ? eff(tbMove, C).k : 0;
   const decent = new Set(pool.filter(m => m.cat !== 2 && m !== tbMove && catOK(m)).map(m => eff(m, C)).filter(e => e.k >= 0.75 * tbK).map(e => e.type));
   const teraVariants = m => !C.tera && m.name === 'Tera Blast'
-    ? ORDER.filter(t => !S.stab.includes(t) && !decent.has(t)).map(t => ({...eff(m, {...C, tera: t}), key: m.key + ':' + t, name: `Tera Blast (${t})`, teraT: t, plain: eff(m, C)})) : [eff(m, C)];
+    // Scored without the Tera STAB: that comes with any Tera type, so it isn't what Tera Blast's type adds
+    ? ORDER.filter(t => !S.stab.includes(t) && !decent.has(t)).map(t => ({...eff(m, {...C, tera: t}), stab: 1, key: m.key + ':' + t, name: `Tera Blast (${t})`, teraT: t, plain: eff(m, C)})) : [eff(m, C)];
   const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m) && !(C.wx && m.weather)).flatMap(teraVariants).map(e => ({...e, hz: hazardOf(e, C)}));
   const baseHz = [...new Set(base.map(m => hazardOf(m, C)).filter(Boolean))];
   const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
