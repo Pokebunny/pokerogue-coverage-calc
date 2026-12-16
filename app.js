@@ -796,8 +796,6 @@ function setMon(name) {
 }
 
 function init() {
-  $('bw').textContent = +(D.boostWild || 4.4).toFixed(1);
-  $('bwe').textContent = +boostAttacks().toFixed(1);
   $('ver').textContent = D.source.commit ? `at commit ${D.source.commit} (${D.source.date})` : '';
   $('stab').innerHTML = ORDER.map(t => `<button class="chip" data-t="${t}" style="--c:${COL[t]}" aria-pressed="false">${t}</button>`).join('');
   $('src').innerHTML = SOURCES.map(([k, l]) => `<button class="chip" data-t="${k}" style="--c:var(--red)" aria-pressed="false">${l}</button>`).join('');
