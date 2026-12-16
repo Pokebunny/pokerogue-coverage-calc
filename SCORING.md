@@ -116,6 +116,15 @@ it for rather than every wild battle.
 | A new type | ×1.5 (Adaptability doesn't apply to it); your own types keep theirs |
 
 - Tera Blast becomes your Tera type, physical or special by your higher attack.
+  Without Terastallizing it stays Normal.
+- **With no Tera type picked**, Tera Blast is tried in every type outside your
+  own and listed as its best one ("Tera Blast (Ice)"), and the Tera type
+  dropdown marks that type. It counts as Terastallized only on the share of
+  attacks a Tera covers, and as Normal Tera Blast on the rest: a third against
+  wild targets (one Tera every 10 waves, lasting about one boost window), a
+  fifth against the Elite Four and Champion (five fights in 10 waves), and all
+  of them against a gym leader or one Pokémon, which you'd save it for. Adding
+  it picks that Tera type.
 - Your Tera-type moves under 60 power are raised to 60 (single-hit moves
   without priority).
 - Only offense is counted: the type change to your defenses isn't. Stellar

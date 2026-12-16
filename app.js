@@ -82,6 +82,7 @@ function powerLabel(m) {
 }
 function drawbacks(m) {
   const fl = m.fl, out = [];
+  if (m.teraT) out.push(`as ${m.teraT} when you Terastallize into it (${teraShare() >= 1 ? 'counted on every attack' : `counted on ${teraShare() < 0.3 ? 'a fifth' : 'a third'} of attacks, Normal otherwise`})`);
   if (m.recoil) out.push(fl.includes('h') ? `costs ${Math.round(m.recoil * 100)}% of max HP` : `${Math.round(m.recoil * 100)}% recoil`);
   if (fl.includes('Z')) out.push('locks in, then confuses');
   if (m.pri) out.push(`${m.pri > 0 ? '+' : '−'}${Math.abs(m.pri)} priority${m.pw === 0.5 ? ' at full HP' : ''}`);
@@ -491,6 +492,11 @@ function boostWindow() {
 const boostEnd = hb => 0.04 + 0.08 / hb;
 const boostAttacks = (hb = 1) => { const p = boostEnd(hb), w = boostWindow(); return (1 - (1 - p) ** w) / p; };
 const boostWhy = () => S.pool === 'e4' || S.pool === 'gym' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
+// Share of attacks made Terastallized, for Tera Blast's Tera types when no Tera type is picked. PokeRogue allows
+// one Tera every 10 waves, lasting until the next trainer battle or biome: against wild targets that's about one
+// boost window in 10 waves (a third); against a gym leader or one Pokémon you'd save it for that fight; the Elite
+// Four and Champion are five fights in 10 waves, so one of five.
+const teraShare = () => S.pool === 'one' || S.pool === 'gym' ? 1 : S.pool === 'e4' ? 0.2 : 1 / 3;
 // One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
 const trainerLike = () => S.pool === 'e4' || S.pool === 'gym' || S.pool === 'one';
 const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
@@ -539,7 +545,12 @@ function compute() {
   const val = e => R.reduce((s, r) => s + r.w * f(mult(e, r, C) * e.k * extra(e, r, C)), 0) / W + Math.log2(hzMean[hazardOf(e, C)] || 1);
   const base = baseMoves(C, pool, val), baseKeys = new Set(base.map(m => m.key));
   // A weather ability makes weather moves pointless (or, against harsh sun / heavy rain, failing)
-  const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m) && !(C.wx && m.weather)).map(m => ({...eff(m, C), hz: hazardOf(m, C)}));
+  // Not Terastallized: Tera Blast is tried in every Tera type outside your own (keys like m123:Fire), so the
+  // ranking shows its best type; adding one picks that Tera type. Your own types are left out: Terastallizing
+  // into one boosts your other moves of it too, which these don't count.
+  const teraVariants = m => !C.tera && m.name === 'Tera Blast'
+    ? ORDER.filter(t => !S.stab.includes(t)).map(t => ({...eff(m, {...C, tera: t}), key: m.key + ':' + t, name: `Tera Blast (${t})`, teraT: t, plain: eff(m, C)})) : [eff(m, C)];
+  const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m) && !(C.wx && m.weather)).flatMap(teraVariants).map(e => ({...e, hz: hazardOf(e, C)}));
   const baseHz = [...new Set(base.map(m => hazardOf(m, C)).filter(Boolean))];
   const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
   // Hits are kept apart by the stat they use (Attack, Sp. Atk, Defense for Body Press, or whichever attack
@@ -565,9 +576,9 @@ function compute() {
   };
   const ci = cands.map(c => {
     if (c.cat === 2) return null;
-    const a = {}, b = new Float64Array(N);
-    for (const w of WS) { const cw = inWeather(c, C, w), aw = a[w] = new Float64Array(N); R.forEach((r, i) => { const x = mult(cw, r, C); if (!w) b[i] = x; aw[i] = x * cw.k * extra(cw, r, C); }); }
-    return {a, b, sk: skOf(c)};
+    const hits = m => { const a = {}; for (const w of WS) { const cw = inWeather(m, C, w); a[w] = Float64Array.from(R, r => mult(cw, r, C) * cw.k * extra(cw, r, C)); } return a; };
+    // A Tera Blast variant also keeps its un-Terastallized hits (Normal), for the attacks made out of Tera
+    return {a: hits(c), plain: c.plain ? hits(c.plain) : null, b: Float64Array.from(R, r => mult(c, r, C)), sk: skOf(c)};
   });
   // Healing: 1 + HEAL_C × heal on every hit, per target and weather (only Strength Sap and the sun/sand heals vary)
   const healArr = new Map();
@@ -583,7 +594,9 @@ function compute() {
     const boosts = [...baseBoost, ...sup.filter(isBoost)], heals = [...baseHeal, ...sup.filter(isHeal)].map(m => healArr.get(m.key));
     const wm = C.wx ? '' : (boosts.find(m => m.weather) || {}).weather || '';
     const w = C.wx || wm, u = C.wx ? C.wxU : wm ? Math.min(1, 4 / C.T) : 0;
-    const parts = (u >= 1 ? [[w, 1]] : u > 0 ? [['', 1 - u], [w, u]] : [['', 1]]).map(([w, p]) => ({w, p, fx: setupFx(boosts, C, w), bh: bh[w]}));
+    let parts = (u >= 1 ? [[w, 1]] : u > 0 ? [['', 1 - u], [w, u]] : [['', 1]]).map(([w, p]) => ({w, p, fx: setupFx(boosts, C, w), bh: bh[w]}));
+    // Tera Blast in a Tera type counts as Terastallized on the Tera share of attacks only
+    if (atk.some(c => c.plain)) { const t = teraShare(); parts = parts.flatMap(q => [{...q, p: q.p * t}, {...q, p: q.p * (1 - t), off: true}]).filter(q => q.p > 0); }
     const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
     return {atk, heals, parts, H};
   };
@@ -593,7 +606,7 @@ function compute() {
     const hz = P.H.length ? hzMul(i, P.H) : 1;
     for (const q of P.parts) {
       h[0] = q.bh[0][i]; h[1] = q.bh[1][i]; h[2] = q.bh[2][i]; h[3] = q.bh[3][i];
-      for (const c of P.atk) { const y = c.a[q.w][i]; if (y > h[c.sk]) h[c.sk] = y; }
+      for (const c of P.atk) { const y = (q.off && c.plain ? c.plain : c.a)[q.w][i]; if (y > h[c.sk]) h[c.sk] = y; }
       let hm = 1;
       for (const o of P.heals) if (o[q.w][i] > hm) hm = o[q.w][i];
       v += q.p * f(hitWith(i, h, q.fx) * hm * hz);
@@ -617,7 +630,7 @@ function compute() {
   // one row per type (its best move), plus moves with their own type rules
   const best = new Map(), byGroup = new Map();
   for (const s of singles) {
-    const key = s.c.cat === 2 || /[FAPST]/.test(s.c.fl) || (s.c.wx || '').includes('B') ? s.c.key : s.c.type;
+    const key = s.c.teraT ? 'teraBlast' : s.c.cat === 2 || /[FAPST]/.test(s.c.fl) || (s.c.wx || '').includes('B') ? s.c.key : s.c.type;
     if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
     if (!byGroup.has(key)) byGroup.set(key, []);
     byGroup.get(key).push(s);
@@ -643,7 +656,8 @@ function compute() {
   if (k > 0) rec(0, [], !boostLeft, !healLeft);
   combos.sort((a, b) => b.g - a.g);
   const cnt = t => R.reduce((s, r, i) => s + (t(bm[i]) ? r.w : 0), 0);
-  return {C, R, W, base, cands, singles, top, combos: combos.slice(0, 6), k, ci, bm, pool, boostLeft, healLeft, close,
+  const tb = best.get('teraBlast');
+  return {C, R, W, base, cands, singles, top, teraBest: tb && tb.g > 0 ? {t: tb.c.teraT, g: tb.g} : null, combos: combos.slice(0, 6), k, ci, bm, pool, boostLeft, healLeft, close,
     abs: fb.reduce((t, x, i) => t + R[i].w * x, 0) / W + (combos.length ? combos[0].g : 0) + Math.log2(C.top),
     now: {wall: cnt(x => x < 1), neu: cnt(x => x >= 1 && x < 2), se: cnt(x => x >= 2)}};
 }
@@ -670,7 +684,7 @@ function grpHtml(list, max) {
 }
 const mvTag = m => tag(m.shown || m.type, m.name);
 
-function renderControls(C) {
+function renderControls(C, R) {
   $('mon').value = S.mon || '';
   $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa} · Speed ${C.m.sp}${C.m.p ? ' · Passive: ' + C.m.p : ''}${C.wx ? ` · ${C.wxAb} sets ${WEATHER_NAME[C.wx]} (counted on ${Math.round(C.wxU * 100)}% of attacks)` : ''}`
     : S.mode === 'learn' ? 'Pick a Pokémon to see the moves it can learn.' : '';
@@ -684,6 +698,8 @@ function renderControls(C) {
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
   for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera']) $(id).value = S[id];
   $('teranote').hidden = !C.tera;
+  // Mark the Tera type that suits Tera Blast best, while none is picked
+  for (const o of $('tera').options) o.textContent = !o.value ? 'Not Terastallized' : R.teraBest && R.teraBest.t === o.value ? `${o.value} (best for Tera Blast, ${fmt(R.teraBest.g)})` : o.value;
   $('defpas').checked = S.defpas;
   $('tgtbox').hidden = S.pool !== 'one';
   const t = byName.get(key(S.target)) || byName.get(key(DEF.target));
@@ -733,7 +749,7 @@ function plans() {
 function render() {
   save();
   const R = compute(), C = R.C, W = R.W, u = unit();
-  renderControls(C);
+  renderControls(C, R);
   // moveset
   $('moveset').innerHTML = R.base.map(m => `<span class="mv" style="--c:${COL[m.shown || m.type]};background:${COL[m.shown || m.type]}">${esc(m.name)}${m.auto ? `<small>best STAB${srcLabel(m) ? ' · ' + esc(srcLabel(m)) : ''}</small>` : ''}<button data-k="${esc(m.key)}" data-auto="${m.auto ? esc(m.type) : ''}" aria-label="Remove ${esc(m.name)}">×</button></span>`).join('')
     + (S.drop.length ? '<button class="btn" id="restore">Restore best STAB</button>' : '')
@@ -804,16 +820,18 @@ function setMon(name) {
 
 function init() {
   $('ver').textContent = D.source.commit ? `at commit ${D.source.commit} (${D.source.date})` : '';
-  $('tera').innerHTML = '<option value="">Not Terastallized</option>' + ORDER.map(t => `<option>${t}</option>`).join('');
+  $('tera').innerHTML = '<option value="">Not Terastallized</option>' + ORDER.map(t => `<option value="${t}">${t}</option>`).join('');
   $('src').innerHTML = SOURCES.map(([k, l]) => `<button class="chip" data-t="${k}" style="--c:var(--red)" aria-pressed="false">${l}</button>`).join('');
   $('monlist').innerHTML = mons.map(m => `<option value="${esc(m.n)}">`).join('');
   const tog = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
   $('src').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; S.src = tog(S.src, c.dataset.t); render(); });
   $('rank').addEventListener('click', e => {
     const a = e.target.closest('[data-add]');
-    if (a) { S.pin = [...S.pin, a.dataset.add]; render(); return; }
+    if (a) { addMove(a.dataset.add); return; }
     const r = e.target.closest('[data-k]'); if (r) { sel = r.dataset.k; render(); }
   });
+  // A Tera Blast variant (m123:Fire) pins Tera Blast and picks its Tera type
+  const addMove = k => { const [mk, t] = k.split(':'); if (t) S.tera = t; S.pin = [...S.pin.filter(x => x !== mk), mk]; render(); };
   $('stabalts').addEventListener('click', e => { const b = e.target.closest('[data-swap]'); if (b) { S.pin = [...S.pin, b.dataset.swap]; render(); } });
   $('moveset').addEventListener('click', e => {
     if (e.target.id === 'restore') { S.drop = []; render(); return; }
