@@ -126,11 +126,14 @@ While Terastallized:
   Out of Tera it stays Normal.
 - Your Tera-type moves under 60 power are raised to 60 (single-hit moves
   without priority).
-- **With no Tera type picked**, Tera Blast is tried in every type outside your
-  own and listed as its best one ("Tera Blast (Ice)"), counted the same way;
-  the Tera type dropdown marks that type, and adding it picks the type. Your
-  own types are left out, since Terastallizing into one also boosts your other
-  moves of it, which a lone Tera Blast doesn't capture.
+- **With no Tera type picked**, Tera Blast is tried in each type where it adds
+  coverage you don't otherwise have, and listed as its best one ("Tera Blast
+  (Ice)"), counted the same way; the Tera type dropdown marks that type, and
+  adding it picks the type. Left out are your own types and any type you have
+  a decent move of (at least 75% of Tera Blast's power × accuracy, with your
+  attacking stat and the move's drawbacks, STAB aside). Terastallizing into
+  those boosts your moves of that type too, and those moves hit it without the
+  Tera, so Tera Rock with Rock Slide beats Tera Blast (Rock).
 - Only offense is counted: the type change to your defenses isn't. Stellar
   isn't offered.
 

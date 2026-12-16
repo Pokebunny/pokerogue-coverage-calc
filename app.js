@@ -546,11 +546,14 @@ function compute() {
   const val = e => R.reduce((s, r) => s + r.w * f(mult(e, r, C) * e.k * extra(e, r, C)), 0) / W + Math.log2(hzMean[hazardOf(e, C)] || 1);
   const base = baseMoves(C, pool, val), baseKeys = new Set(base.map(m => m.key));
   // A weather ability makes weather moves pointless (or, against harsh sun / heavy rain, failing)
-  // Not Terastallized: Tera Blast is tried in every Tera type outside your own (keys like m123:Fire), so the
-  // ranking shows its best type; adding one picks that Tera type. Your own types are left out: Terastallizing
-  // into one boosts your other moves of it too, which these don't count.
+  // Not Terastallized: Tera Blast is tried in each Tera type it would add coverage in (keys like m123:Fire), so
+  // the ranking shows its best type; adding one picks that Tera type. Left out: your own types, and types you
+  // have a decent move of (at least 75% of Tera Blast's power × accuracy, with your stat and its drawbacks),
+  // since Terastallizing into either boosts those moves too, and they hit that type without the Tera.
+  const tbMove = pool.find(m => m.name === 'Tera Blast'), tbK = tbMove ? eff(tbMove, C).k : 0;
+  const decent = new Set(pool.filter(m => m.cat !== 2 && m !== tbMove && catOK(m)).map(m => eff(m, C)).filter(e => e.k >= 0.75 * tbK).map(e => e.type));
   const teraVariants = m => !C.tera && m.name === 'Tera Blast'
-    ? ORDER.filter(t => !S.stab.includes(t)).map(t => ({...eff(m, {...C, tera: t}), key: m.key + ':' + t, name: `Tera Blast (${t})`, teraT: t, plain: eff(m, C)})) : [eff(m, C)];
+    ? ORDER.filter(t => !S.stab.includes(t) && !decent.has(t)).map(t => ({...eff(m, {...C, tera: t}), key: m.key + ':' + t, name: `Tera Blast (${t})`, teraT: t, plain: eff(m, C)})) : [eff(m, C)];
   const cands = pool.filter(m => !baseKeys.has(m.key) && catOK(m) && !(C.wx && m.weather)).flatMap(teraVariants).map(e => ({...e, hz: hazardOf(e, C)}));
   const baseHz = [...new Set(base.map(m => hazardOf(m, C)).filter(Boolean))];
   const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
