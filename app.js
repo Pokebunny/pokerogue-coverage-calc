@@ -12,7 +12,7 @@ const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
 const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric',Dragonize:'Dragon'};
 const TYPEBOOST = {'Fire Mane':['Fire',1.5],'Dark Aura':['Dark',4/3],'Fairy Aura':['Fairy',4/3],'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard','Dragonize','Fire Mane','Normalize','Dark Aura','Fairy Aura','Sword of Ruin','Beads of Ruin','Neuroforce','Mega Sol'];
+const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard','Dragonize','Fire Mane','Normalize','Dark Aura','Fairy Aura','Sword of Ruin','Beads of Ruin','Neuroforce','Mega Sol','Protean','Libero','Parental Bond','Analytic'];
 // Moves whose type is the form's: Arceus and Silvally take their first type, Ogerpon's masks and Paldean Tauros
 // breeds their second
 const FORM_MOVE = {Judgment: /^(Arceus|Silvally)/, 'Multi-Attack': /^(Arceus|Silvally)/, 'Ivy Cudgel': /^Ogerpon/, 'Raging Bull': /^Paldean Tauros/};
@@ -112,6 +112,7 @@ function drawbacks(m) {
   if (fl.includes('G')) out.push('fails if the target holds no item');
   if (fl.includes('U')) out.push("fails if the target isn't attacking");
   if (fl.includes('k')) out.push('you take double damage until your next turn');
+  if (fl.includes('O')) out.push('+20 power for each stage your set raises');
   if (fl.includes('K')) out.push('crashes on miss');
   if (fl.includes('C')) out.push('charges');
   if (fl.includes('R')) out.push('recharges');
@@ -218,7 +219,8 @@ function setupFx(list, C, w = '') {
     if ((b === 'sand' && C.types.includes('Rock')) || (b === 'snow' && C.types.includes('Ice'))) defv *= defV(1);
     if (b === 'sun' && C.A.has('Solar Power')) hp *= 0.9;
   }
-  return {n: list.length, st, hp, turn: C.T / (C.T + list.length), defv, plain: !list.length && hp === 1 && defv === 1 && !st.e};
+  const pos = Object.values(st).reduce((t, v) => t + Math.max(0, v), 0);
+  return {n: list.length, st, pos, hp, turn: C.T / (C.T + list.length), defv, plain: !list.length && hp === 1 && defv === 1 && !st.e};
 }
 
 // Side effects as a multiplier on a move's value. Recoil and crashes cost more than the damage they
@@ -295,7 +297,10 @@ function orbChip(orb, A) {
 
 // STAB, as PokeRogue adds it up: +0.5 for your own types, +0.5 more with Adaptability (own types only), and
 // +0.5 for your Tera type, up to ×2.25. Tera into one of your types: ×2; into a new type: ×1.5.
-const stabOf = (type, C) => Math.min(2.25, (S.stab.includes(type) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1) + (C.tera === type ? 0.5 : 0));
+// Protean / Libero turn you into each move's type before it hits, so every move is STAB (×2 with Adaptability),
+// except while Terastallized.
+const protean = C => !C.tera && (C.A.has('Protean') || C.A.has('Libero'));
+const stabOf = (type, C) => Math.min(2.25, (S.stab.includes(type) || protean(C) ? (C.A.has('Adaptability') ? 2 : 1.5) : 1) + (C.tera === type ? 0.5 : 0));
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
 function eff(mv, C) {
@@ -319,6 +324,8 @@ function eff(mv, C) {
     const fb = FLAGBOOST[a]; if (fb && mv.fl.includes(fb[0])) pm *= fb[1];
     const tb = TYPEBOOST[a]; if (tb && tb[0] === type) pm *= tb[1];
   }
+  // Parental Bond: a second hit at a quarter power, on single-hit moves that don't charge
+  if (C.A.has('Parental Bond') && mv.hits === 1 && !mv.fl.includes('C')) pm *= 1.25;
   // Sword of Ruin / Beads of Ruin: the target's Defense / Sp. Def ×0.75 (Psyshock and Body Press hit Defense)
   if (C.A.has('Sword of Ruin') && (mv.cat === 0 || mv.fl.includes('Y'))) pm *= 4 / 3;
   if (C.A.has('Beads of Ruin') && mv.cat === 1 && !mv.fl.includes('Y')) pm *= 4 / 3;
@@ -449,6 +456,8 @@ function extra(e, r, C) {
   if (e.fl.includes('J')) x *= 1 + pf;
   // Avalanche / Revenge move last, and double when the target attacked you, which it usually does
   if (e.fl.includes('V')) x *= 1.75;
+  // Analytic: ×1.3 when you move last (priority aside, by Speed against this target)
+  if (C.A.has('Analytic') && e.pri <= 0) x *= 1 + 0.3 * (e.pri < 0 ? 1 : 1 - pf);
   if (S.draw !== 'on') return x;
   // Priority is worth the most against targets that would otherwise move first, and moving last
   // costs the most against ones you'd outspeed; both matter more the frailer you are.
@@ -612,7 +621,8 @@ function compute() {
   const hzMul = (i, set) => { let x = 1; for (const h of set) x *= HZ[h][i]; return x; };
   // Hits are kept apart by the stat they use (Attack, Sp. Atk, Defense for Body Press, or whichever attack
   // stat is higher with boosts: Photon Geyser, Tera Blast, Shell Side Arm), so boosts multiply the right ones
-  const skOf = m => m.fl.includes('D') ? 2 : m.fl.includes('X') ? 3 : m.cat === 0 ? 0 : 1;
+  // Stored Power and Power Trip (4: physical, 5: special) also gain 20 power for each positive stage
+  const skOf = m => m.fl.includes('O') ? (m.cat === 0 ? 4 : 5) : m.fl.includes('D') ? 2 : m.fl.includes('X') ? 3 : m.cat === 0 ? 0 : 1;
   const N = R.length, bm = new Float64Array(N);
   const baseAtk = base.filter(m => m.cat !== 2), baseBoost = base.filter(isBoost), baseHeal = base.filter(isHeal);
   // Weathers in play: none, the ability's, and any a weather move could set. Hits are worked out in each.
@@ -622,7 +632,7 @@ function compute() {
   const baseHits = (list, walls) => {
     const out = {};
     for (const w of WS) {
-      const h = out[w] = [0, 1, 2, 3].map(() => new Float64Array(N));
+      const h = out[w] = [0, 1, 2, 3, 4, 5].map(() => new Float64Array(N));
       R.forEach((r, i) => { for (const m0 of list) { const m = inWeather(m0, C, w), x = mult(m, r, C), y = x * m.k * extra(m, r, C), hh = h[skOf(m)]; if (walls && !w && x > bm[i]) bm[i] = x; if (y > hh[i]) hh[i] = y; } });
     }
     return out;
@@ -632,10 +642,11 @@ function compute() {
   const spdCache = {}, spdAt = (st, i) => (spdCache[st] ??= Float64Array.from(R, r => C.spd(st, r)))[i];
   const unaware = R.map(r => !C.mold && r.abs.includes('Unaware'));
   const hitWith = (i, h, fx) => {
-    if (fx.plain) return Math.max(h[0], h[1], h[2], h[3]);
-    if (unaware[i]) return Math.max(h[0], h[1], h[2], h[3]) * spdAt(fx.st.e, i) * fx.turn * fx.hp;
-    const hi = Math.max(C.at * atkV(fx.st.a), C.sa * atkV(fx.st.s)) / C.top;
-    return Math.max(h[0] * atkV(fx.st.a), h[1] * atkV(fx.st.s), h[2] * atkV(fx.st.d), h[3] * hi) * spdAt(fx.st.e, i) * fx.defv * fx.turn * fx.hp;
+    if (fx.plain) return Math.max(h[0], h[1], h[2], h[3], h[4], h[5]);
+    if (unaware[i]) return Math.max(h[0], h[1], h[2], h[3], h[4], h[5]) * spdAt(fx.st.e, i) * fx.turn * fx.hp;
+    const hi = Math.max(C.at * atkV(fx.st.a), C.sa * atkV(fx.st.s)) / C.top, sp = 1 + fx.pos;
+    return Math.max(h[0] * atkV(fx.st.a), h[1] * atkV(fx.st.s), h[2] * atkV(fx.st.d), h[3] * hi, h[4] * atkV(fx.st.a) * sp, h[5] * atkV(fx.st.s) * sp)
+      * spdAt(fx.st.e, i) * fx.defv * fx.turn * fx.hp;
   };
   const ci = cands.map(c => {
     if (c.cat === 2) return null;
@@ -663,12 +674,12 @@ function compute() {
     const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
     return {atk, heals, parts, H};
   };
-  const h = [0, 0, 0, 0];
+  const h = [0, 0, 0, 0, 0, 0];
   const valAt = (i, P) => {
     let v = 0;
     const hz = P.H.length ? hzMul(i, P.H) : 1;
     for (const q of P.parts) {
-      h[0] = q.bh[0][i]; h[1] = q.bh[1][i]; h[2] = q.bh[2][i]; h[3] = q.bh[3][i];
+      for (let s = 0; s < 6; s++) h[s] = q.bh[s][i];
       for (const c of P.atk) { const y = (q.off && c.plain ? c.plain : c.a)[q.w][i]; if (y > h[c.sk]) h[c.sk] = y; }
       let hm = 1;
       for (const o of P.heals) if (o[q.w][i] > hm) hm = o[q.w][i];
@@ -693,7 +704,7 @@ function compute() {
   // one row per type (its best move), plus moves with their own type rules
   const best = new Map(), byGroup = new Map();
   for (const s of singles) {
-    const key = s.c.teraT ? 'teraBlast' : s.c.cat === 2 || /[FAPST]/.test(s.c.fl) || (s.c.wx || '').includes('B') ? s.c.key : s.c.type;
+    const key = s.c.teraT ? 'teraBlast' : s.c.cat === 2 || /[FAPSTO]/.test(s.c.fl) || (s.c.wx || '').includes('B') ? s.c.key : s.c.type;
     if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
     if (!byGroup.has(key)) byGroup.set(key, []);
     byGroup.get(key).push(s);

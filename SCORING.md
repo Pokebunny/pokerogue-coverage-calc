@@ -44,14 +44,18 @@ its power.
 - **Attacking stat** is relative to your better one, after your nature and
   abilities like Huge Power.
 - **STAB** is ×1.5, or ×2 with Adaptability. Your STAB types are your
-  Pokémon's own; a Tera type adds to them (below).
+  Pokémon's own; a Tera type adds to them (below). Protean and Libero make
+  every move STAB (×2 with Adaptability too), except while Terastallized.
 - **Abilities on both sides** count: Levitate, Flash Fire, Thick Fat, Filter,
   Fluffy, Wonder Guard, Bulletproof and so on on the target; Technician,
   Pixilate and the other -ate abilities (Dragonize too), Normalize, Tough Claws,
   Sheer Force, Tinted Lens, Scrappy, Mold Breaker, Fire Mane, Dark and Fairy
   Aura (×1.33 to their type), Sword and Beads of Ruin (×1.33 to physical or
   special hits, as the target's Defense or Sp. Def drops), Neuroforce (×1.25
-  on super-effective hits) and so on on yours. Your passive can be added.
+  on super-effective hits), Parental Bond (×1.25: a second hit at a quarter
+  power, on single-hit moves that don't charge), Analytic (×1.3 by your chance
+  of moving last against each target) and so on on yours. Your passive can be
+  added.
 
 ### Accuracy
 
@@ -108,6 +112,7 @@ One-hit-KO moves are left out: bosses and higher-level targets are immune.
 | Judgment, Multi-Attack | The type of Arceus's or Silvally's form (Normal for anyone else) |
 | Ivy Cudgel, Raging Bull | The mask's or breed's type on Ogerpon and Paldean Tauros |
 | Steel Beam, Mind Blown | Cost half your max HP, counted like recoil (free with Magic Guard) |
+| Stored Power, Power Trip | 20 power, plus 20 for each positive stage your set's boosting move gives (Calm Mind: 60, Quiver Dance: 80), on the boosted attacks |
 
 ## Tera
 
