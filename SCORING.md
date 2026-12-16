@@ -33,8 +33,7 @@ its power.
 |---|---|
 | Fully evolved Pokémon (default) | Every fully evolved Pokémon |
 | All Pokémon | Every Pokémon and form |
-| Elite Four and Champion | Their teams |
-| Gym leaders | Their teams |
+| Tough fights | Every Pokémon the rivals, evil team admins and bosses, gym leaders, and Elite Four and Champion can field, evolved |
 | Type combos | Each type combination once |
 | One Pokémon | A single target, using its real Defense and Sp. Def |
 
@@ -112,8 +111,17 @@ both Terastallized and not, mixed by the share of attacks a Tera covers:
 | Targets | Counted as Terastallized on |
 |---|---|
 | Wild | a third of attacks (about one boost window in each 10 waves) |
-| Elite Four and Champion | a fifth (five fights in 10 waves) |
-| Gym leader, one Pokémon | every attack (you'd save it for that fight) |
+| Tough fights | a third (below) |
+| One Pokémon | every attack (you'd save it for that fight) |
+
+Tough fights are the rivals (waves 8, 25, 55, 145, 195), the evil team admins
+and bosses (66, 114, 115, 164, 165), six gym leaders, and the Elite Four and
+Champion (182 to 190). In Classic the Tera Orb is the reward for the wave-95
+rival, so the seven of these fights before then get no Tera. After it, the
+rivals and three gym leaders get one each, the admin and boss at 114 and 115
+share one (with the wave-120 gym, when gyms fall on X0 waves), as do 164 and
+165, and the five Elite Four and Champion fights share one. That makes 7 or 8
+Teras over 21 fights, about a third.
 
 While Terastallized:
 
@@ -204,8 +212,7 @@ battles. The window comes from PokeRogue's encounter rules:
 | Targets | Window | Expected, at median bulk |
 |---|---|---|
 | Wild | about 4.4 attacks (the wild waves left in the biome, cut short by trainers and mystery encounters) | about 3.5 |
-| Elite Four and Champion | about 7 (the rest of a 6-Pokémon team) | about 5 |
-| Gym leaders | about 6 | about 4.4 |
+| Tough fights | about 6.3 (the rest of the team: 5.2 Pokémon on average) | about 4.6 |
 | One Pokémon | 3 or 4 (one attack per boss health bar) | 2.7 or 3.3 |
 
 Not every boost lasts the window: each attack there's a chance you faint or
@@ -262,7 +269,7 @@ Weather counts only when **you set it yourself**.
   turn spent, every time PokeRogue sends your Pokémon out: at the start, and
   again at each trainer battle and new biome, when weather resets. It lasts 5
   turns, so it covers all of a boost's attacks against wild targets and about
-  70% against an Elite Four team.
+  80% against a tough fight's team.
 - **A weather move** (Sunny Day, Rain Dance, Sandstorm, Hail, Snowscape) takes
   the boosting-move slot, costs a turn, and covers the 4 attacks after it. With
   a weather ability it isn't suggested.

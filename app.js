@@ -59,6 +59,7 @@ const NATURES = {Hardy: [], Lonely: ['at', 'df'], Brave: ['at', 'sp'], Adamant: 
 const NAT_STAT = {at: 'Atk', df: 'Def', sa: 'Sp. Atk', sd: 'Sp. Def', sp: 'Speed'};
 const natLabel = n => NATURES[n].length ? `${n} (+${NAT_STAT[NATURES[n][0]]} −${NAT_STAT[NATURES[n][1]]})` : `${n} (no change)`;
 try { Object.assign(S, JSON.parse(localStorage.getItem('stabcov2') || '{}')); } catch (e) {}
+if (S.pool === 'e4' || S.pool === 'gym') S.pool = 'tough';
 const save = () => { try { localStorage.setItem('stabcov2', JSON.stringify(S)); } catch (e) {} };
 let sel = null;
 
@@ -449,8 +450,7 @@ function rowsFor() {
     }
     return [...seen.values()].map(m => ({m, abs: [], w: 1}));
   }
-  const pool = S.pool === 'fe' ? mons.filter(m => m.fe) : S.pool === 'e4' ? mons.filter(m => m.b & 1)
-    : S.pool === 'gym' ? mons.filter(m => m.b & 2) : mons;
+  const pool = S.pool === 'fe' ? mons.filter(m => m.fe) : S.pool === 'tough' ? mons.filter(m => m.b) : mons;
   return abilityRows(pool);
 }
 function abilityRows(pool) {
@@ -478,12 +478,12 @@ function movePool(C) {
 // How many attacks your stat changes get before PokeRogue resets them (switching and fainting aside).
 // Wild: until the next trainer battle, mystery encounter or biome, worked out by the extractor from
 // the encounter rules. A trainer battle: the rest of the team, ~1.2 attacks a Pokémon, set up on the
-// lead (Elite Four and Champion teams have 6; gym teams 2 to 6, 4.8 on average). One target: a boss,
+// lead. Tough fights average 5.2 Pokémon: the rivals have 2, 3, 4, 6 and 6, gym leaders 2 to 6 (4.8 on
+// average), the evil team admins and bosses and the Elite Four and Champion 6. One target: a boss,
 // one attack per health bar: 3 at level 100, 4 with a base stat total of 670+.
 const bst = m => m.hp + m.at + m.df + m.sa + m.sd + m.sp;
 function boostWindow() {
-  if (S.pool === 'e4') return 7.2;
-  if (S.pool === 'gym') return 5.8;
+  if (S.pool === 'tough') return 6.3;
   if (S.pool === 'one') { const t = byName.get(key(S.target)) || byName.get(key(DEF.target)); return bst(t) >= 670 ? 4 : 3; }
   return D.boostWild || 4.4;
 }
@@ -492,15 +492,18 @@ function boostWindow() {
 // so 4.4 becomes 3.5 at median bulk.
 const boostEnd = hb => 0.04 + 0.08 / hb;
 const boostAttacks = (hb = 1) => { const p = boostEnd(hb), w = boostWindow(); return (1 - (1 - p) ** w) / p; };
-const boostWhy = () => S.pool === 'e4' || S.pool === 'gym' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
+const boostWhy = () => S.pool === 'tough' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
 // Share of attacks made Terastallized. PokeRogue allows one Tera every 10 waves, lasting until the next trainer
 // battle or biome: against wild targets, about one boost window in each 10 waves, a third of attacks. Against
-// a gym leader or one Pokémon you'd save it for that fight; the Elite Four and Champion are five fights in 10
-// waves: a fifth. A picked Tera type and Tera Blast's suggested types both count this way.
-const teraShare = () => S.pool === 'one' || S.pool === 'gym' ? 1 : S.pool === 'e4' ? 0.2 : 1 / 3;
-const teraShareLabel = () => ({1: 'every attack', 0.2: 'a fifth of attacks'})[teraShare()] || 'a third of attacks';
+// one Pokémon you'd save it for that fight. Tough fights: Classic gives the Tera Orb for the wave-95 rival, so
+// the 7 fights before it get none; after it, the rivals at 145 and 195 and three gym leaders get one each,
+// the admin and boss at 114 and 115 share one (with the wave-120 gym when gyms fall on X0), as do 164 and 165
+// and the five Elite Four and Champion fights: 7 to 8 Teras over 21 fights, about a third.
+// A picked Tera type and Tera Blast's suggested types both count this way.
+const teraShare = () => S.pool === 'one' ? 1 : 1 / 3;
+const teraShareLabel = () => teraShare() === 1 ? 'every attack' : 'a third of attacks';
 // One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
-const trainerLike = () => S.pool === 'e4' || S.pool === 'gym' || S.pool === 'one';
+const trainerLike = () => S.pool === 'tough' || S.pool === 'one';
 const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
 
 // Entry hazards. In PokeRogue they stay up on the enemy side across wild battles until a trainer

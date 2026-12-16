@@ -24,8 +24,8 @@ average of log₂ of that hit, so turning a resisted STAB hit into a neutral one
 counts about as much as upgrading neutral STAB to super effective.
 [SCORING.md](SCORING.md) has the details and lists what isn't modelled.
 
-Targets can be every fully evolved Pokémon, every Pokémon and form, the Elite
-Four and Champion teams, gym leader teams, each type combo once, or a single
+Targets can be every fully evolved Pokémon, every Pokémon and form, the tough
+fights (rivals, evil teams, gym leaders, Elite Four and Champion), each type combo once, or a single
 Pokémon (scored against its real Defense and Sp. Def).
 
 ## Data

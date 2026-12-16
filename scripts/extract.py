@@ -402,6 +402,15 @@ for h, nxt in zip(heads, heads[1:]):
             e4.update(re.findall(r'SpeciesId\.(\w+)', grp))
 sig = (SRC / 'data/balance/signature-species.ts').read_text()
 gym = set(re.findall(r'SpeciesId\.(\w+)', sig))
+# Rivals and evil team admins and bosses: every species they can field, evolved like the gym teams
+rival = set(re.findall(r'SpeciesId\.(\w+)', (SRC / 'data/trainers/rival-party-config.ts').read_text()))
+evil = set(re.findall(r'SpeciesId\.(\w+)', (SRC / 'data/trainers/evil-admin-trainer-pools.ts').read_text()))
+for h, nxt in zip(heads, heads[1:]):
+    if h is None:
+        break
+    sec = tc[h.start():nxt.start() if nxt else len(tc)]
+    if 'initForEvilTeamAdmin' in sec or 'initForEvilTeamLeader' in sec:
+        evil.update(re.findall(r'SpeciesId\.(\w+)', sec))
 
 
 def finals(sid, depth=0):
@@ -411,9 +420,10 @@ def finals(sid, depth=0):
     return set().union(*(finals(e, depth + 1) for e in evos))
 
 
-gym = set().union(*(finals(s) for s in gym)) if gym else set()
+gym, rival, evil = (set().union(*(finals(s) for s in g)) if g else set() for g in (gym, rival, evil))
 for m in mons:
-    m['b'] = (1 if m['id'] in e4 or m['id'] == 'ETERNATUS' else 0) | (2 if m['id'] in gym and m['fe'] else 0)
+    m['b'] = ((1 if m['id'] in e4 or m['id'] == 'ETERNATUS' else 0) | (2 if m['id'] in gym and m['fe'] else 0)
+              | (4 if m['id'] in rival and m['fe'] else 0) | (8 if m['id'] in evil and m['fe'] else 0))
 
 # ---- how long a stat boost lasts in wild battles ------------------------------
 def boost_wild():
@@ -451,4 +461,6 @@ data = dict(source=dict(commit=rev[0], date=rev[1]) if len(rev) == 2 else {}, ty
             boostWild=boost_wild(), mons=mons)
 OUT.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))
 print(f'{len(moves)} moves, {len(mons)} Pokémon/forms ({sum(m["fe"] for m in mons)} fully evolved), '
-      f'{sum(1 for m in mons if m["b"] & 1)} E4/champion, {sum(1 for m in mons if m["b"] & 2)} gym, {OUT.stat().st_size} bytes')
+      f'{sum(1 for m in mons if m["b"] & 1)} E4/champion, {sum(1 for m in mons if m["b"] & 2)} gym, '
+      f'{sum(1 for m in mons if m["b"] & 4)} rival, {sum(1 for m in mons if m["b"] & 8)} evil team, '
+      f'{sum(1 for m in mons if m["b"])} in all, {OUT.stat().st_size} bytes')

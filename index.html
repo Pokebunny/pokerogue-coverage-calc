@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PokeRogue Moveset Planner</title>
-<meta name="claude:search" content="A moveset planner for PokeRogue: pick a Pokémon and it ranks the moves it can actually learn (level-up, TM, egg and rare egg moves), coverage, stat-boosting, healing and weather moves alike, by how much damage they add on top of its STAB moves, weighting the targets STAB is resisted by. Shows best full movesets, which Pokémon still wall you, and can score against Elite Four and Champion teams or a single Pokémon. Like a type coverage checker or moveset builder.">
+<meta name="claude:search" content="A moveset planner for PokeRogue: pick a Pokémon and it ranks the moves it can actually learn (level-up, TM, egg and rare egg moves), coverage, stat-boosting, healing and weather moves alike, by how much damage they add on top of its STAB moves, weighting the targets STAB is resisted by. Shows best full movesets, which Pokémon still wall you, and can score against the tough fights (rivals, evil teams, gym leaders, Elite Four and Champion) or a single Pokémon. Like a type coverage checker or moveset builder.">
 <meta name="description" content="Find the moves that best complete a Pokémon's moveset in PokeRogue, starting from its STAB.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -126,7 +126,7 @@ footer a{color:inherit}
 <div><label class="f" for="lens">Wide Lens</label>
 <select id="lens"><option value="0">None</option><option value="1">1 (+5 accuracy)</option><option value="2">2 (+10 accuracy)</option><option value="3">3 (+15 accuracy)</option></select></div>
 <div><label class="f" for="pool">Score against</label>
-<select id="pool"><option value="fe">Fully evolved Pokémon</option><option value="all">All Pokémon and forms</option><option value="e4">Elite Four and Champion teams</option><option value="gym">Gym leader teams (evolved)</option><option value="combo">Every type combo once</option><option value="one">One Pokémon</option></select></div>
+<select id="pool"><option value="fe">Fully evolved Pokémon</option><option value="all">All Pokémon and forms</option><option value="tough">Tough fights (rivals, evil teams, gyms, Elite Four)</option><option value="combo">Every type combo once</option><option value="one">One Pokémon</option></select></div>
 <div id="tgtbox" hidden><label class="f" for="target">Target</label>
 <input id="target" list="monlist" autocomplete="off" placeholder="Pokémon to beat">
 <p class="note" id="tgtnote"></p></div>
