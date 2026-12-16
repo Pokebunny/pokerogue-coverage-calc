@@ -776,9 +776,10 @@ let planKey = '', planRes = null, planJob = 0;
 function orbNote(C) {
   const A = C.A, blocked = (S.orb === 'brn' || S.orb === 'tox') && !C.orb;
   if (blocked) return `Your type or ability blocks the ${S.orb === 'brn' ? 'burn' : 'poison'}, so it does nothing.`;
-  const comatose = A.has('Guts') && A.has('Comatose') ? ' Guts is always on with Comatose: Attack ×1.5.' : '';
-  const pasHint = C.m && ORB_AB[C.m.p] && !S.pas ? ` With its passive (${C.m.p}) unlocked, Auto holds an orb.` : '';
-  if (!C.orb) return (S.orb === 'none' ? 'Facade counts at 70 power.' : 'None: your ability and passive gain nothing from a status, so Facade counts at 70 power. Pick an orb to count Facade at 140.') + comatose + pasHint;
+  if (A.has('Comatose')) return A.has('Guts') ? 'No orb needed: Comatose counts as a status for Guts, so Attack is ×1.5 already. It blocks real statuses, so Facade stays at 70.'
+    : `No orb: Comatose blocks statuses, so Facade stays at 70.${C.m && C.m.p === 'Guts' ? ' With its passive (Guts) unlocked, Guts is always on: Comatose counts as a status for it.' : ''}`;
+  const pasHint = C.m && ORB_AB[C.m.p] && !S.pas && orbOf(C.m, new Set([...A, C.m.p])) ? ` With its passive (${C.m.p}) unlocked, Auto holds an orb.` : '';
+  if (!C.orb) return (S.orb === 'none' ? 'Facade counts at 70 power.' : 'None: your ability and passive gain nothing from a status, so Facade counts at 70 power. Pick an orb to count Facade at 140.') + pasHint;
   const st = C.orb === 'brn' ? 'burned' : 'badly poisoned', fx = ['Facade at 140'];
   if (A.has('Guts')) fx.push('Attack ×1.5 (Guts)');
   if (A.has('Toxic Boost') && C.orb === 'tox') fx.push('physical moves ×1.5 (Toxic Boost)');
