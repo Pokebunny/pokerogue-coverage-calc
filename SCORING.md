@@ -111,17 +111,17 @@ both Terastallized and not, mixed by the share of attacks a Tera covers:
 | Targets | Counted as Terastallized on |
 |---|---|
 | Wild | a third of attacks (about one boost window in each 10 waves) |
-| Tough fights | a third (below) |
+| Tough fights | half (below) |
 | One Pokémon | every attack (you'd save it for that fight) |
 
-Tough fights are the rivals (waves 8, 25, 55, 145, 195), the evil team admins
-and bosses (66, 114, 115, 164, 165), six gym leaders, and the Elite Four and
-Champion (182 to 190). In Classic the Tera Orb is the reward for the wave-95
-rival, so the seven of these fights before then get no Tera. After it, the
-rivals and three gym leaders get one each, the admin and boss at 114 and 115
-share one (with the wave-120 gym, when gyms fall on X0 waves), as do 164 and
-165, and the five Elite Four and Champion fights share one. That makes 7 or 8
-Teras over 21 fights, about a third.
+Tough fights are the rivals (waves 8, 25, 55, 95, 145, 195), the evil team
+admins and bosses (66, 114, 115, 164, 165), six gym leaders, and the Elite Four
+and Champion (182 to 190). In Classic the Tera Orb is the reward for the
+wave-95 rival, and before you have it Tera doesn't matter, so only the 14
+fights after it count. The rivals and three gym leaders get a Tera each, the
+admin and boss at 114 and 115 share one (with the wave-120 gym, when gyms fall
+on X0 waves), as do 164 and 165, and the five Elite Four and Champion fights
+share one. That makes 7 or 8 Teras over 14 fights, about half.
 
 While Terastallized:
 

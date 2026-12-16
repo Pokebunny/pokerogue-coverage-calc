@@ -478,7 +478,7 @@ function movePool(C) {
 // How many attacks your stat changes get before PokeRogue resets them (switching and fainting aside).
 // Wild: until the next trainer battle, mystery encounter or biome, worked out by the extractor from
 // the encounter rules. A trainer battle: the rest of the team, ~1.2 attacks a Pokémon, set up on the
-// lead. Tough fights average 5.2 Pokémon: the rivals have 2, 3, 4, 6 and 6, gym leaders 2 to 6 (4.8 on
+// lead. Tough fights average 5.2 Pokémon: the rivals have 2, 3, 4, 5, 6 and 6, gym leaders 2 to 6 (4.8 on
 // average), the evil team admins and bosses and the Elite Four and Champion 6. One target: a boss,
 // one attack per health bar: 3 at level 100, 4 with a base stat total of 670+.
 const bst = m => m.hp + m.at + m.df + m.sa + m.sd + m.sp;
@@ -495,13 +495,13 @@ const boostAttacks = (hb = 1) => { const p = boostEnd(hb), w = boostWindow(); re
 const boostWhy = () => S.pool === 'tough' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
 // Share of attacks made Terastallized. PokeRogue allows one Tera every 10 waves, lasting until the next trainer
 // battle or biome: against wild targets, about one boost window in each 10 waves, a third of attacks. Against
-// one Pokémon you'd save it for that fight. Tough fights: Classic gives the Tera Orb for the wave-95 rival, so
-// the 7 fights before it get none; after it, the rivals at 145 and 195 and three gym leaders get one each,
-// the admin and boss at 114 and 115 share one (with the wave-120 gym when gyms fall on X0), as do 164 and 165
-// and the five Elite Four and Champion fights: 7 to 8 Teras over 21 fights, about a third.
+// one Pokémon you'd save it for that fight. Tough fights: Classic gives the Tera Orb for the wave-95 rival, and
+// without it Tera doesn't matter, so only the 14 fights after it count: the rivals at 145 and 195 and three gym
+// leaders get one each, the admin and boss at 114 and 115 share one (with the wave-120 gym when gyms fall on
+// X0), as do 164 and 165 and the five Elite Four and Champion fights: 7 to 8 Teras over 14 fights, about half.
 // A picked Tera type and Tera Blast's suggested types both count this way.
-const teraShare = () => S.pool === 'one' ? 1 : 1 / 3;
-const teraShareLabel = () => teraShare() === 1 ? 'every attack' : 'a third of attacks';
+const teraShare = () => S.pool === 'one' ? 1 : S.pool === 'tough' ? 0.5 : 1 / 3;
+const teraShareLabel = () => ({1: 'every attack', 0.5: 'half of attacks'})[teraShare()] || 'a third of attacks';
 // One target, or a trainer's team: hazards stay up for most of it, and items are nearly certain
 const trainerLike = () => S.pool === 'tough' || S.pool === 'one';
 const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat === 0 : m.cat === 1);
