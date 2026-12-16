@@ -513,9 +513,12 @@ function baseMoves(C, pool, val) {
   for (const t of S.stab) {
     if (S.drop.includes(t) || pinned.some(m => m.type === t && m.cat !== 2)) continue;
     let best = null, bv = -Infinity;
+    const seen = [];
     // judged in and out of the ability's weather, by its share of attacks (Weather Ball in rain is a Water move)
-    for (const m of pool) { if (m.cat === 2) continue; const e = eff(m, C), ew = inWeather(e, C, C.wx); if (ew.type !== t || !catOK(e)) continue; const v = C.wx && C.wxU < 1 ? C.wxU * val(ew) + (1 - C.wxU) * val(e) : val(ew); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
-    if (best) auto.push({...best, auto: 1, shown: inWeather(best, C, C.wx).type});
+    for (const m of pool) { if (m.cat === 2) continue; const e = eff(m, C), ew = inWeather(e, C, C.wx); if (ew.type !== t || !catOK(e)) continue; const v = C.wx && C.wxU < 1 ? C.wxU * val(ew) + (1 - C.wxU) * val(e) : val(ew); seen.push([e, v]); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
+    // Runners-up within 5% of its damage on their own, up to three
+    const alts = seen.filter(([e, v]) => e !== best && v >= bv - Math.log2(1.05)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e, v]) => ({c: e, d: v - bv}));
+    if (best) auto.push({...best, auto: 1, shown: inWeather(best, C, C.wx).type, alts});
   }
   return [...auto, ...pinned];
 }
@@ -729,6 +732,8 @@ function render() {
     + (S.drop.length ? '<button class="btn" id="restore">Restore best STAB</button>' : '')
     + (R.base.length > 4 ? '<span class="note">More than 4 moves.</span>' : '')
     + (!R.base.length ? '<span class="note">No moves yet.</span>' : '');
+  // Close runners-up to each best STAB: click one to use it instead
+  $('stabalts').innerHTML = R.base.filter(m => m.auto && m.alts.length).map(m => `<div class="alts"><span>Close to ${esc(m.name)}:</span>${m.alts.map(a => `<span class="alt"><button data-swap="${esc(a.c.key)}" title="Use ${esc(a.c.name)} instead">${esc(a.c.name)} ${(2 ** a.d - 1) * 100 > -0.5 ? 'same' : '−' + Math.round((1 - 2 ** a.d) * 100) + '%'}</button></span>`).join('')}</div>`).join('');
   const baseKeys = new Set(R.base.map(m => m.key));
   $('addlist').innerHTML = R.pool.filter(m => !baseKeys.has(m.key)).map(m => `<option value="${esc(m.name)}">`).join('');
   const parts = [['Walled (best hit under ×1)', 'var(--red)', R.now.wall], ['Neutral', '#9a929e', R.now.neu], ['Super effective', 'var(--good)', R.now.se]];
@@ -805,6 +810,7 @@ function init() {
     if (a) { S.pin = [...S.pin, a.dataset.add]; render(); return; }
     const r = e.target.closest('[data-k]'); if (r) { sel = r.dataset.k; render(); }
   });
+  $('stabalts').addEventListener('click', e => { const b = e.target.closest('[data-swap]'); if (b) { S.pin = [...S.pin, b.dataset.swap]; render(); } });
   $('moveset').addEventListener('click', e => {
     if (e.target.id === 'restore') { S.drop = []; render(); return; }
     const b = e.target.closest('[data-k]'); if (!b) return;
