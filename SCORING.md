@@ -123,15 +123,15 @@ While Terastallized:
 | A new type | ×1.5 (Adaptability doesn't apply to it); your own types keep theirs |
 
 - Tera Blast becomes your Tera type, physical or special by your higher attack.
-  Out of Tera it stays Normal.
+  Out of Tera it stays Normal. It's counted without the Tera STAB, picked type
+  or not: that STAB comes with whichever Tera type you give a Pokémon, so it
+  isn't what Tera Blast's type adds.
 - Your Tera-type moves under 60 power are raised to 60 (single-hit moves
   without priority).
 - **With no Tera type picked**, Tera Blast is tried in each type where it adds
   coverage you don't otherwise have, and listed as its best one ("Tera Blast
-  (Ice)"), counted the same way but without STAB: the Tera STAB comes with
-  whichever type you pick, so it isn't what Tera Blast's type adds. The Tera
-  type dropdown marks that type, and adding it picks the type (from then on
-  Tera Blast gets its STAB while Terastallized, as in the game). Left out are your own types and any type you have
+  (Ice)"). The Tera type dropdown marks that type, and adding it picks the
+  type, which scores Tera Blast the same. Left out are your own types and any type you have
   a decent move of (at least 75% of Tera Blast's power × accuracy, with your
   attacking stat and the move's drawbacks, STAB aside). Terastallizing into
   those boosts your moves of that type too, and those moves hit it without the
