@@ -1,4 +1,7 @@
 {
+// The deploy stamps the script's URL with the commit (app.js?v=…); the data is fetched with the same stamp,
+// so a browser never pairs a cached copy of one with a new copy of the other.
+const VER = new URL(document.currentScript ? document.currentScript.src : location.href).searchParams.get('v') || '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const COL = {Normal:'#9fa19f',Fire:'#e62829',Water:'#2980ef',Electric:'#e0ac00',Grass:'#3fa129',Ice:'#3dc7ef',Fighting:'#ff8000',Poison:'#9141cb',Ground:'#915121',Flying:'#81b9ef',Psychic:'#ef4179',Bug:'#91a119',Rock:'#afa981',Ghost:'#704170',Dragon:'#5060e1',Dark:'#624d4e',Steel:'#60a1b8',Fairy:'#ef70ef'};
@@ -834,7 +837,7 @@ function init() {
 let D;
 (async () => {
   try {
-    const res = await fetch('data/pokerogue.json');
+    const res = await fetch('data/pokerogue.json' + (VER ? '?v=' + VER : ''));
     const reader = res.body.getReader(), chunks = [];
     let got = 0;
     for (;;) {
@@ -860,6 +863,9 @@ let D;
   const hbs = mons.filter(m => m.fe).map(m => bulk100(m.hp, m.df, m.sd)).sort((a, b) => a - b);
   MED_HB = hbs[hbs.length >> 1] || 1e5;
   if (!byName.has(key(S.mon || '')) && S.mode === 'learn') { setMon(DEF.mon); }
-  init();
+  try { init(); } catch (e) {
+    $('nowline').textContent = 'Something went wrong starting the planner. Try reloading the page.';
+    throw e;
+  }
 })();
 }

@@ -34,6 +34,9 @@ jobs:
           mkdir _site
           cp index.html app.js _site/
           cp -r data _site/
+          # Stamp the script with the commit so browsers don't pair a cached app.js with a new page
+          sed -i "s|src=\"app.js\"|src=\"app.js?v=${GITHUB_SHA::7}\"|" _site/index.html
+          grep -q "app.js?v=" _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
