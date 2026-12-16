@@ -1,5 +1,7 @@
 # PokeRogue Moveset Planner
 
+Live at https://pokebunny.github.io/pokerogue-coverage-calc/
+
 A moveset planner for [PokeRogue](https://pokerogue.net). Most coverage
 calculators treat every move type the same. This one assumes your Pokémon's
 best STAB moves are already in the moveset and ranks the moves it can
@@ -47,8 +49,11 @@ python3 scripts/extract.py ../pokerogue ../locales data/pokerogue.json
 
 It's a static site: `index.html`, `app.js` and the data file. Serve the folder
 with something like `python3 -m http.server` and open http://localhost:8000.
-Opening `index.html` directly from disk won't load the data. GitHub Pages
-serves it as-is.
+Opening `index.html` directly from disk won't load the data.
+
+Every push to `main` deploys it to GitHub Pages
+(`.github/workflows/deploy-pages.yml`), and so does the weekly data update.
+The repository's Pages source must be set to GitHub Actions.
 
 ## License
 
