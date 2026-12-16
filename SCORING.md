@@ -218,7 +218,9 @@ battles. The window comes from PokeRogue's encounter rules:
 Not every boost lasts the window: each attack there's a chance you faint or
 are forced out first, 4% plus 8% divided by your bulk (12% at median bulk, 8%
 on the bulkiest, 20% on the frailest). Bulk here is level-100 HP × average
-defense against the median, from half to double.
+defense against the median, from half to double. Status damage from an orb
+(below) adds to the fainting part: +2% for a burn, more for bad poison, and
+Poison Heal takes 4% off.
 
 An attack's own stat change counts on the share of your hits it lasts for
 (Torch Song ×1.3, Draco Meteor ×0.67, Close Combat ×0.85). A change to the
@@ -296,6 +298,32 @@ of attacks each covers.
 | Morning Sun, Synthesis, Moonlight, Shore Up | See healing above |
 | Rock types in sand, Ice types in snow | ×1.5 Sp. Def / Defense |
 
+## Status orbs and Facade
+
+Facade is 70 power, and 140 while you're burned, poisoned or paralyzed; it
+also skips burn's halving. That only happens reliably with a Flame Orb (burn)
+or Toxic Orb (bad poison), so under More options a status orb can be held:
+
+| Setting | Holds |
+|---|---|
+| Auto (default) | An orb only when your ability gains from the status: Flame Orb for Guts, Marvel Scale and Flare Boost; Toxic Orb for Toxic Boost and Poison Heal, and for Guts and Marvel Scale on a Pokémon that can't be burned |
+| None, Flame Orb, Toxic Orb | That; an orb whose status your type or ability blocks does nothing |
+
+While holding one:
+
+| Effect | |
+|---|---|
+| Facade | 140 power |
+| Guts | Attack ×1.5, and no burn halving |
+| Toxic Boost (poisoned) | Physical moves ×1.5 |
+| Flare Boost (burned) | Special moves ×1.5 |
+| Marvel Scale | Defense ×1.5 (bulk) |
+| Burn, without Guts | Physical moves other than Facade halved |
+| Status damage | Burn: 1/16 of your HP a turn. Bad poison: 1/16, 2/16… a turn, starting over each battle (about 1.5 attacks a wild battle, the team's length in a trainer fight). It shortens boosts (above). None with Magic Guard; Poison Heal heals 1/8 a turn instead |
+
+Quick Feet isn't included: in PokeRogue it only works while paralyzed. Being
+statused also blocks other statuses; that isn't counted.
+
 ## Natures and physical, special or mixed
 
 Your nature raises one stat by 10% and lowers another, which moves your
@@ -326,6 +354,7 @@ its best are listed under it as close, for rows that add at least 1%.
 
 ## Not modelled
 
-Tera's effect on your defenses, Stellar Tera, terrain, items, weather you don't set yourself (biome weather), what
+Tera's effect on your defenses, Stellar Tera, terrain, held items other than
+Wide Lens, crit items and status orbs, weather you don't set yourself (biome weather), what
 weather does to the damage you take, and moves whose power or type depends on
 the situation (those with a nominal power are marked "varies").

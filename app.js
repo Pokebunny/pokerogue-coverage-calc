@@ -12,7 +12,7 @@ const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
 const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric'};
 const TYPEBOOST = {'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force'];
+const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard'];
 // Secondary effects: value of a certain one, as a share of the hit (flinch only counts when you move first)
 const STATUS_VAL = {brn: 0.2, par: 0.2, psn: 0.12, tox: 0.2, slp: 0.3, frz: 0.3, conf: 0.12, flinch: 0.25};
 const STATUS_NAME = {brn: 'burn', par: 'paralysis', psn: 'poison', tox: 'bad poison', slp: 'sleep', frz: 'freeze', conf: 'confusion', flinch: 'flinch'};
@@ -33,6 +33,12 @@ const wBase = w => (w || '').replace('!', '');
 // Pokémon: ×1.1). Started low on purpose: raise it if healing never makes a set.
 const HEAL_C = 0.2;
 const isHeal = m => m.cat === 2 && !!m.heal, isBoost = m => m.cat === 2 && !m.heal;
+// Status orbs: a Flame Orb burns you (1/16 max HP a turn), a Toxic Orb badly poisons you (1/16, 2/16… a turn,
+// starting over each battle). Auto holds one when your ability gains from the status, Flame first (steady chip,
+// and Guts and Marvel Scale don't mind which), Toxic if you can't be burned. Quick Feet isn't here: in
+// PokeRogue it only triggers on paralysis.
+const ORB_AB = {Guts: 'brn', 'Marvel Scale': 'brn', 'Flare Boost': 'brn', 'Toxic Boost': 'tox', 'Poison Heal': 'tox'};
+const ORB_NAME = {brn: 'Flame Orb', tox: 'Toxic Orb'};
 const PRIO_BLOCK = new Set(['Queenly Majesty', 'Dazzling', 'Armor Tail']);
 const UNIGNORABLE = new Set(['Comatose', 'Liquid Ooze', 'No Guard', 'Magic Guard']);
 const SOURCES = [['L','Level-up'],['T','TM'],['E','Egg move'],['R','Rare egg move']];
@@ -48,7 +54,7 @@ const key = s => norm(s).trim().toLowerCase();
 let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000, MED_AT = 90, MED_HB = 1e5;
 // Bulk at level 100 (average IVs): HP × mean defense. Base-stat products underrate HP, which gains 110 more.
 const bulk100 = (hp, df, sd) => (2 * hp + 125) * (df + sd + 20);
-const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',nature:'',tera:'',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
+const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',nature:'',tera:'',orb:'auto',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
 let S = {...DEF};
 // Natures: [raised, lowered] (×1.1 / ×0.9, applied to base stats)
 const NATURES = {Hardy: [], Lonely: ['at', 'df'], Brave: ['at', 'sp'], Adamant: ['at', 'sa'], Naughty: ['at', 'sd'],
@@ -75,9 +81,11 @@ function srcLabel(m) {
   if (s === 'T') return 'TM' + (TMT[m.i] != null ? ' (' + TIERS[TMT[m.i]] + ')' : '');
   return s === 'E' ? 'Egg move' : 'Rare egg move';
 }
+let curOrb = '';
 function powerLabel(m) {
   if (m.gen || m.cat === 2) return '';
   if (m.fl.includes('I')) return Array.from({length: m.hits}, (_, k) => m.power * (k + 1)).join('/');
+  if (m.name === 'Facade') return curOrb ? `${m.power * 2} (with the ${ORB_NAME[curOrb]})` : `${m.power} (${m.power * 2} with a status, so with a Flame or Toxic Orb)`;
   return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '')
     + (m.fl.includes('j') ? ` (${m.power * 2} 30% of the time)` : '') + (m.fl.includes('Q') ? ` (${Math.round(m.power * 1.5)} vs a held item)` : '') + (m.fl.includes('o') ? ` (${Math.round(m.power * 4 / 3)} if super effective)` : '');
 }
@@ -233,18 +241,19 @@ function sideEffects(mv, C) {
 
 function ctx() {
   const m = byName.get(key(S.mon || '')) || null;
-  const A = new Set([S.ab, S.pas && m ? m.p : ''].filter(Boolean));
-  const atMul = (A.has('Huge Power') || A.has('Pure Power') ? 2 : 1) * (A.has('Gorilla Tactics') || A.has('Hustle') ? 1.5 : 1);
+  const A = new Set([S.ab, S.pas && m ? m.p : ''].filter(Boolean)), orb = curOrb = orbOf(m, A);
+  const atMul = (A.has('Huge Power') || A.has('Pure Power') ? 2 : 1) * (A.has('Gorilla Tactics') || A.has('Hustle') ? 1.5 : 1)
+    * (orb && A.has('Guts') ? 1.5 : 1);
   // Nature: the one picked, else Adamant for physical attackers, Modest for special ones, neutral on a tie
   const natDef = !m || m.at * atMul === m.sa ? 'Hardy' : m.at * atMul > m.sa ? 'Adamant' : 'Modest', nature = NATURES[S.nature] ? S.nature : natDef;
   const nm = k => NATURES[nature][0] === k ? 1.1 : NATURES[nature][1] === k ? 0.9 : 1;
   const at = (m ? m.at : 100) * nm('at') * atMul, sa = (m ? m.sa : 100) * nm('sa');
-  const df = (m ? m.df : 100) * nm('df'), sd = (m ? m.sd : 100) * nm('sd');
+  const df = (m ? m.df : 100) * nm('df') * (orb && A.has('Marvel Scale') ? 1.5 : 1), sd = (m ? m.sd : 100) * nm('sd');
   // frail: how much a hit taken first hurts, from base HP × defenses against the median (0.5 to 1.5)
   const frail = m ? Math.max(0.5, Math.min(1.5, MED_BULK / (m.hp * (df + sd)))) : 1;
   // Bulk factor against the median, 0.5 to 2 (healing, and how long a boost survives)
   const hb = m ? Math.max(0.5, Math.min(2, bulk100(m.hp, df, sd) / MED_HB)) : 1;
-  const sp = (m ? m.sp : MED_SP) * nm('sp'), T = boostAttacks(hb);
+  const chip = orbChip(orb, A), sp = (m ? m.sp : MED_SP) * nm('sp'), T = boostAttacks(hb, chip);
   // Speed value of a stage change against one target, and averaged over the targets
   const spd = (st, r) => st ? 1 + 0.3 * frail * (pFirst(sp * stageMult(st), r.m.sp ?? MED_SP) - pFirst(sp, r.m.sp ?? MED_SP)) : 1;
   const R = rowsFor(), W = R.reduce((t, r) => t + r.w, 0), memo = {};
@@ -253,7 +262,27 @@ function ctx() {
   const wxAb = [...A].find(a => WEATHER_AB[a]) || '', nat = {at, df, sa, sd, sp};
   const proto = Object.keys(nat).reduce((a, b) => nat[b] > nat[a] ? b : a);
   return {m, A, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df, nature, natDef, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a)),
-    types: m ? m.t : [], hb, tera: ORDER.includes(S.tera) ? S.tera : '', wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: Math.min(1, 5 / T), proto};
+    types: m ? m.t : [], hb, orb, chip, tera: ORDER.includes(S.tera) ? S.tera : '', wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: Math.min(1, 5 / T), proto};
+}
+
+// The orb held: the one picked, or Auto's (ORB_AB), and none when your type or ability blocks its status
+function orbOf(m, A) {
+  const can = k => !(m && m.t.some(t => TYPE_SAFE[k].includes(t))) && ![...A].some(a => (AB_SAFE[a] || []).includes(k));
+  if (S.orb === 'brn' || S.orb === 'tox') return can(S.orb) ? S.orb : '';
+  if (S.orb === 'none') return '';
+  for (const a of A) {
+    const k = ORB_AB[a];
+    if (k && can(k)) return k;
+    if (k === 'brn' && a !== 'Flare Boost' && can('tox')) return 'tox';
+  }
+  return '';
+}
+// Status damage a turn, as a share of max HP (negative: Poison Heal's 1/8). Bad poison averages over a battle's
+// attacks: about 1.5 against wild targets, the team's length in a trainer fight.
+function orbChip(orb, A) {
+  if (!orb || A.has('Magic Guard')) return 0;
+  if (orb === 'tox' && A.has('Poison Heal')) return -1 / 8;
+  return orb === 'brn' ? 1 / 16 : (1 + (S.pool === 'tough' || S.pool === 'one' ? boostWindow() : 1.5)) / 32;
 }
 
 // STAB, as PokeRogue adds it up: +0.5 for your own types, +0.5 more with Adaptability (own types only), and
@@ -271,6 +300,11 @@ function eff(mv, C) {
   if (C.tera === type && mv.power > 0 && mv.power < 60 && (mv.pri || 0) <= 0 && mv.hits === 1) pm *= 60 / mv.power;
   if (C.A.has('Liquid Voice') && mv.fl.includes('d')) type = 'Water';
   if (C.A.has('Technician') && mv.power <= 60) pm *= 1.5;
+  // Facade doubles while you have a status and skips burn's halving, which Guts also skips
+  if (C.orb && mv.name === 'Facade') pm *= 2;
+  else if (C.orb === 'brn' && mv.cat === 0 && !C.A.has('Guts')) pm *= 0.5;
+  if (C.orb === 'tox' && mv.cat === 0 && C.A.has('Toxic Boost')) pm *= 1.5;
+  if (C.orb === 'brn' && mv.cat === 1 && C.A.has('Flare Boost')) pm *= 1.5;
   for (const a of C.A) {
     const fb = FLAGBOOST[a]; if (fb && mv.fl.includes(fb[0])) pm *= fb[1];
     const tb = TYPEBOOST[a]; if (tb && tb[0] === type) pm *= tb[1];
@@ -489,9 +523,10 @@ function boostWindow() {
 }
 // Not every boost lasts the window: each attack there's a chance you faint or are forced out first, 4% plus
 // 8% divided by your bulk (12% at median bulk; 8% to 20%). Expected attacks: (1 − (1 − p)^window) / p,
-// so 4.4 becomes 3.5 at median bulk.
-const boostEnd = hb => 0.04 + 0.08 / hb;
-const boostAttacks = (hb = 1) => { const p = boostEnd(hb), w = boostWindow(); return (1 - (1 - p) ** w) / p; };
+// so 4.4 becomes 3.5 at median bulk. Status damage from an orb adds to the fainting part as if you took
+// about a quarter of your HP a turn from hits (less if bulky): +2% for a burn; Poison Heal takes off 4%.
+const boostEnd = (hb, chip = 0) => 0.04 + Math.max(0, 0.08 / hb + 0.32 * chip);
+const boostAttacks = (hb = 1, chip = 0) => { const p = boostEnd(hb, chip), w = boostWindow(); return (1 - (1 - p) ** w) / p; };
 const boostWhy = () => S.pool === 'tough' ? 'the rest of the trainer\'s team' : S.pool === 'one' ? 'one attack per health bar' : 'the wild battles before the next trainer battle, mystery encounter or new biome';
 // Share of attacks made Terastallized. PokeRogue allows one Tera every 10 waves, lasting until the next trainer
 // battle or biome: against wild targets, about one boost window in each 10 waves, a third of attacks. Against
@@ -712,7 +747,8 @@ function renderControls(C, R) {
   $('nature').value = NATURES[S.nature] ? S.nature : '';
   $('pas').checked = S.pas; $('pas').disabled = !(C.m && C.m.p);
   $('paslbl').textContent = C.m && C.m.p ? `Passive unlocked (${C.m.p})` : 'Passive unlocked';
-  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera']) $(id).value = S[id];
+  for (const id of ['mode', 'pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera', 'orb']) $(id).value = S[id];
+  $('orbnote').textContent = orbNote(C);
   $('teranote').hidden = !C.tera;
   $('teranote').textContent = `Counted as Terastallized on ${teraShareLabel()}${teraShare() < 1 ? ', and not the rest of the time' : ''}: PokeRogue gives one Tera every 10 waves, and it ends at the next trainer battle or biome.`;
   // Mark the Tera type that suits Tera Blast best, while none is picked
@@ -736,6 +772,21 @@ const altsHtml = list => !list.length ? '' : `<div class="alts"><span>Close:</sp
 const planList = out => [['phys', 'Adamant', 'Physical'], ['spec', 'Modest', 'Special'],
   ['auto', out.length > 1 && out[0].abs < out[1].abs ? 'Mild' : 'Lonely', 'Mixed']];
 let planKey = '', planRes = null, planJob = 0;
+function orbNote(C) {
+  const A = C.A, blocked = (S.orb === 'brn' || S.orb === 'tox') && !C.orb;
+  if (blocked) return `Your type or ability blocks the ${S.orb === 'brn' ? 'burn' : 'poison'}, so it does nothing.`;
+  if (!C.orb) return S.orb === 'none' ? 'Facade counts at 70 power.' : 'None: your ability gains nothing from a status, so Facade counts at 70 power. Pick an orb to count Facade at 140.';
+  const st = C.orb === 'brn' ? 'burned' : 'badly poisoned', fx = ['Facade at 140'];
+  if (A.has('Guts')) fx.push('Attack ×1.5 (Guts)');
+  if (A.has('Toxic Boost') && C.orb === 'tox') fx.push('physical moves ×1.5 (Toxic Boost)');
+  if (A.has('Flare Boost') && C.orb === 'brn') fx.push('special moves ×1.5 (Flare Boost)');
+  if (A.has('Marvel Scale')) fx.push('Defense ×1.5 (Marvel Scale)');
+  if (C.orb === 'brn' && !A.has('Guts')) fx.push('your other physical moves halved');
+  fx.push(C.chip < 0 ? 'healing 1/8 of your HP a turn (Poison Heal), so boosts last longer'
+    : C.chip > 0 ? `losing ${C.orb === 'brn' ? '1/16' : 'a growing share'} of your HP a turn, so boosts last a little less` : 'no status damage (Magic Guard)');
+  return `${S.orb === 'auto' ? 'Auto: ' : ''}${ORB_NAME[C.orb]}, so you're ${st}: ${fx.join(', ')}.`;
+}
+
 function plans() {
   const box = $('plan'), C = ctx();
   if (!C.m) { box.hidden = true; return; }
@@ -807,7 +858,7 @@ function render() {
     const alts = R.singles.filter(x => isBoost(x.c) && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>
-      <p class="note">Counted as lasting about ${+C.T.toFixed(1)} more attacks (${boostWhy()} come to about ${+boostWindow().toFixed(1)}, cut short by a ${Math.round(boostEnd(C.hb) * 100)}% chance each attack that you faint or are forced out first), after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? `, plus bulk (×${+fx.defv.toFixed(2)})` : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
+      <p class="note">Counted as lasting about ${+C.T.toFixed(1)} more attacks (${boostWhy()} come to about ${+boostWindow().toFixed(1)}, cut short by a ${Math.round(boostEnd(C.hb, C.chip) * 100)}% chance each attack that you faint or are forced out first), after the turn it takes${boosts.length ? ': ' + esc(boosts.join(', ')) : ''}${fx.st.e ? ', plus moving first more often' : ''}${fx.st.d || fx.st.f ? `, plus bulk (×${+fx.defv.toFixed(2)})` : ''}. A boost helps every hit, so it beats a coverage move when there's little coverage left to gain. Targets with Unaware ignore it.</p>
       ${alts.length ? `<h3>Other boosting moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
   else {
@@ -868,7 +919,7 @@ function init() {
   $('plan').addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (!b) return; const p = planRes[+b.dataset.plan]; S.cat = p.cat; S.nature = p.nature; render(); });
   $('pas').addEventListener('change', e => { S.pas = e.target.checked; render(); });
   $('defpas').addEventListener('change', e => { S.defpas = e.target.checked; render(); });
-  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
+  for (const id of ['pool', 'cat', 'defab', 'k', 'sig', 'draw', 'lens', 'crit', 'tera', 'orb']) $(id).addEventListener('change', e => { S[id] = e.target.value; render(); });
   render();
 }
 

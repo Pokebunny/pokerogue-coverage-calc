@@ -135,6 +135,9 @@ footer a{color:inherit}
 <div class="opts" style="margin-top:4px">
 <div><label class="f" for="tera">Tera type</label><select id="tera"></select>
 <p class="note" id="teranote" hidden style="margin:6px 0 0"></p></div>
+<div><label class="f" for="orb">Status orb</label>
+<select id="orb"><option value="auto">Auto, when your ability gains from it</option><option value="none">None</option><option value="brn">Flame Orb</option><option value="tox">Toxic Orb</option></select>
+<p class="note" id="orbnote" style="margin:6px 0 0"></p></div>
 <div><label class="f" for="crit">Crit boosts</label>
 <select id="crit"><option value="0">None</option><option value="1">+1 stage (Scope Lens or Dire Hit)</option><option value="2">+2 stages (both, or a Leek)</option></select></div>
 <div><label class="f" for="cat">Attacks with</label>
@@ -179,7 +182,7 @@ footer a{color:inherit}
 <footer class="band"><div class="wrap note">
 <p><b>How it works.</b> Your best STAB moves go in first. Every other move is scored on how much more damage your moveset does across the targets you pick, using your best move against each one. Every doubling of your best hit on a target counts the same, so turning a resisted hit super effective (two doublings) counts the most, which is why coverage against what resists your STAB ranks highest.</p>
 <p>Boosting and healing moves multiply all your hits instead, for the few attacks they last; a moveset gets one of each. Accuracy, crits, priority, recoil, draining, statuses, your nature, ability and Tera type, and weather you set yourself all adjust the numbers. The physical, special and mixed plans compare full movesets on total damage.</p>
-<p><a href="https://github.com/Pokebunny/pokerogue-moveset-planner/blob/main/SCORING.md">Full details of the scoring</a>. Not modelled: Tera's effect on your defenses, terrain, items and biome weather. Data is read from PokeRogue's source code <span id="ver"></span> (<a href="https://github.com/pagefaultgames/pokerogue">pagefaultgames/pokerogue</a>, AGPL-3.0). This is a fan tool, not affiliated with PokeRogue.</p>
+<p><a href="https://github.com/Pokebunny/pokerogue-moveset-planner/blob/main/SCORING.md">Full details of the scoring</a>. Not modelled: Tera's effect on your defenses, terrain, most held items and biome weather. Data is read from PokeRogue's source code <span id="ver"></span> (<a href="https://github.com/pagefaultgames/pokerogue">pagefaultgames/pokerogue</a>, AGPL-3.0). This is a fan tool, not affiliated with PokeRogue.</p>
 </div></footer>
 <script src="app.js"></script>
 </body>
