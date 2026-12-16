@@ -306,7 +306,7 @@ or Toxic Orb (bad poison), so under More options a status orb can be held:
 
 | Setting | Holds |
 |---|---|
-| Auto (default) | An orb only when your ability gains from the status: Flame Orb for Guts, Marvel Scale and Flare Boost; Toxic Orb for Toxic Boost and Poison Heal, and for Guts and Marvel Scale on a Pokémon that can't be burned |
+| Auto (default) | An orb only when your ability, or your passive if unlocked, gains from the status: Toxic Orb for Toxic Boost or Poison Heal (so Guts with a Poison Heal passive gets both); otherwise Flame Orb for Flare Boost, Guts or Marvel Scale, or the Toxic Orb for those last two if you can't be burned or have Magic Guard (no status damage either way, and no burn halving) |
 | None, Flame Orb, Toxic Orb | That; an orb whose status your type or ability blocks does nothing |
 
 While holding one:
@@ -321,7 +321,8 @@ While holding one:
 | Burn, without Guts | Physical moves other than Facade halved |
 | Status damage | Burn: 1/16 of your HP a turn. Bad poison: 1/16, 2/16… a turn, starting over each battle (about 1.5 attacks a wild battle, the team's length in a trainer fight). It shortens boosts (above). None with Magic Guard; Poison Heal heals 1/8 a turn instead |
 
-Quick Feet isn't included: in PokeRogue it only works while paralyzed. Being
+Guts with Comatose is always on, orb or not (Facade isn't: it needs a real
+status). Quick Feet isn't included: in PokeRogue it only works while paralyzed. Being
 statused also blocks other statuses; that isn't counted.
 
 ## Natures and physical, special or mixed

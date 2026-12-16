@@ -34,9 +34,10 @@ const wBase = w => (w || '').replace('!', '');
 const HEAL_C = 0.2;
 const isHeal = m => m.cat === 2 && !!m.heal, isBoost = m => m.cat === 2 && !m.heal;
 // Status orbs: a Flame Orb burns you (1/16 max HP a turn), a Toxic Orb badly poisons you (1/16, 2/16… a turn,
-// starting over each battle). Auto holds one when your ability gains from the status, Flame first (steady chip,
-// and Guts and Marvel Scale don't mind which), Toxic if you can't be burned. Quick Feet isn't here: in
-// PokeRogue it only triggers on paralysis.
+// starting over each battle). Auto holds one when your ability or passive gains from the status: Toxic for
+// Toxic Boost or Poison Heal; else Flame for Flare Boost, Guts or Marvel Scale (steady chip, and Guts and Marvel
+// Scale don't mind which), Toxic if you can't be burned or have Magic Guard (no chip, and no burn halving).
+// Quick Feet isn't here: in PokeRogue it only triggers on paralysis.
 const ORB_AB = {Guts: 'brn', 'Marvel Scale': 'brn', 'Flare Boost': 'brn', 'Toxic Boost': 'tox', 'Poison Heal': 'tox'};
 const ORB_NAME = {brn: 'Flame Orb', tox: 'Toxic Orb'};
 const PRIO_BLOCK = new Set(['Queenly Majesty', 'Dazzling', 'Armor Tail']);
@@ -243,7 +244,7 @@ function ctx() {
   const m = byName.get(key(S.mon || '')) || null;
   const A = new Set([S.ab, S.pas && m ? m.p : ''].filter(Boolean)), orb = curOrb = orbOf(m, A);
   const atMul = (A.has('Huge Power') || A.has('Pure Power') ? 2 : 1) * (A.has('Gorilla Tactics') || A.has('Hustle') ? 1.5 : 1)
-    * (orb && A.has('Guts') ? 1.5 : 1);
+    * ((orb || A.has('Comatose')) && A.has('Guts') ? 1.5 : 1);
   // Nature: the one picked, else Adamant for physical attackers, Modest for special ones, neutral on a tie
   const natDef = !m || m.at * atMul === m.sa ? 'Hardy' : m.at * atMul > m.sa ? 'Adamant' : 'Modest', nature = NATURES[S.nature] ? S.nature : natDef;
   const nm = k => NATURES[nature][0] === k ? 1.1 : NATURES[nature][1] === k ? 0.9 : 1;
@@ -270,12 +271,12 @@ function orbOf(m, A) {
   const can = k => !(m && m.t.some(t => TYPE_SAFE[k].includes(t))) && ![...A].some(a => (AB_SAFE[a] || []).includes(k));
   if (S.orb === 'brn' || S.orb === 'tox') return can(S.orb) ? S.orb : '';
   if (S.orb === 'none') return '';
-  for (const a of A) {
-    const k = ORB_AB[a];
-    if (k && can(k)) return k;
-    if (k === 'brn' && a !== 'Flare Boost' && can('tox')) return 'tox';
-  }
-  return '';
+  const want = k => [...A].some(a => ORB_AB[a] === k);
+  if (want('tox') && can('tox')) return 'tox';
+  if (A.has('Flare Boost') && can('brn')) return 'brn';
+  if (!A.has('Guts') && !A.has('Marvel Scale')) return '';
+  if (A.has('Magic Guard') && can('tox')) return 'tox';
+  return can('brn') ? 'brn' : can('tox') ? 'tox' : '';
 }
 // Status damage a turn, as a share of max HP (negative: Poison Heal's 1/8). Bad poison averages over a battle's
 // attacks: about 1.5 against wild targets, the team's length in a trainer fight.
@@ -775,7 +776,9 @@ let planKey = '', planRes = null, planJob = 0;
 function orbNote(C) {
   const A = C.A, blocked = (S.orb === 'brn' || S.orb === 'tox') && !C.orb;
   if (blocked) return `Your type or ability blocks the ${S.orb === 'brn' ? 'burn' : 'poison'}, so it does nothing.`;
-  if (!C.orb) return S.orb === 'none' ? 'Facade counts at 70 power.' : 'None: your ability gains nothing from a status, so Facade counts at 70 power. Pick an orb to count Facade at 140.';
+  const comatose = A.has('Guts') && A.has('Comatose') ? ' Guts is always on with Comatose: Attack ×1.5.' : '';
+  const pasHint = C.m && ORB_AB[C.m.p] && !S.pas ? ` With its passive (${C.m.p}) unlocked, Auto holds an orb.` : '';
+  if (!C.orb) return (S.orb === 'none' ? 'Facade counts at 70 power.' : 'None: your ability and passive gain nothing from a status, so Facade counts at 70 power. Pick an orb to count Facade at 140.') + comatose + pasHint;
   const st = C.orb === 'brn' ? 'burned' : 'badly poisoned', fx = ['Facade at 140'];
   if (A.has('Guts')) fx.push('Attack ×1.5 (Guts)');
   if (A.has('Toxic Boost') && C.orb === 'tox') fx.push('physical moves ×1.5 (Toxic Boost)');
