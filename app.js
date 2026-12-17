@@ -122,6 +122,7 @@ function powerLabel(m) {
   if (m.fl.includes('I')) return Array.from({length: m.hits}, (_, k) => m.power * (k + 1)).join('/');
   if (m.name === 'Facade') return curOrb ? `${m.power * 2} (with the ${ORB_NAME[curOrb]})` : `${m.power} (${m.power * 2} with a status, so with a Flame or Toxic Orb)`;
   if (VARPOW[m.name]) return `varies, ${VARPOW[m.name]}`;
+  if (COND[m.name]) return `${m.power} (${COND[m.name][0]})`;
   return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '')
     + (m.fl.includes('j') ? ` (${m.power * 2} 30% of the time)` : '') + (m.fl.includes('Q') ? ` (${Math.round(m.power * 1.5)} vs a held item)` : '') + (m.fl.includes('o') ? ` (${Math.round(m.power * 4 / 3)} if super effective)` : '');
 }
@@ -577,6 +578,7 @@ function extra(e, r, C) {
   if (e.fl.includes('V')) x *= 1.75;
   // Analytic: ×1.3 when you move last (priority aside, by Speed against this target)
   if (C.A.has('Analytic') && e.pri <= 0) x *= 1 + 0.3 * (e.pri < 0 ? 1 : 1 - pf);
+  if (COND[e.name]) x *= condMult(e, r, C, pf);
   // Your terrain, on grounded targets (not Flying, no Levitate): Rising Voltage doubles in Electric Terrain, Misty
   // Terrain halves Dragon moves, Grassy Terrain halves Earthquake, Bulldoze and Magnitude, and Psychic Terrain
   // stops priority moves (on the share of uses that have priority)
@@ -650,6 +652,47 @@ function varPower(e, t, C) {
     return tech(rel < 20.01 ? 120 : rel < 25.01 ? 100 : rel < 33.35 ? 80 : rel < 50.01 ? 60 : 40);
   }
   return tech(e.power);
+}
+
+// Moves that double (or grow) under a condition, as PokeRogue has them: the label shown, and for the status ones,
+// the statuses that count. Lash Out, Stomping Tantrum, Temper Flare, Retaliate and Assurance aren't here: their
+// conditions are rare or can't be planned, so they count at their listed power. So do Rollout, Ice Ball, Fury
+// Cutter and Echoed Voice, which only grow if you use nothing else.
+const COND = {Hex: ['130 on a statused target', NONVOL], 'Infernal Parade': ['130 on a statused target', NONVOL],
+  Venoshock: ['130 on a poisoned target', ['psn', 'tox']], 'Barb Barrage': ['120 on a poisoned target', ['psn', 'tox']],
+  'Smelling Salts': ['140 on a paralyzed target', ['par']], 'Wake-Up Slap': ['140 on a sleeping target', ['slp']],
+  Brine: ['130 on a target under half HP'], Acrobatics: ['110 with no held items, 11 less for each'],
+  'Rage Fist': ["+50 for each hit you've taken, up to 350"], 'Last Respects': ['+50 for each of your party that has fainted']};
+// Hits you make on a target before this one, on average: a wild battle takes about 1.5 attacks, a trainer's Pokémon
+// 1.2, a boss one per health bar
+const prevHits = () => S.pool === 'one' ? 1.25 : S.pool === 'tough' ? 0.1 : 0.25;
+// Value of a COND move's condition against one target (pf: your chance of moving first).
+//  - Status: Comatose counts as asleep (Hex, Wake-Up Slap); otherwise the target is statused by an earlier hit of
+//    this move in the fight, from its own status chance or your ability's (Toxic Chain), unless it's immune.
+//    Statuses from your other moves aren't counted.
+//  - Brine: the target is under half HP on about 30% of hits (half against a boss, which has several health bars),
+//    as with Crush Grip's 85%.
+//  - Acrobatics: counted with about four held item stacks (×1.2); most of a run's Pokémon hold more later on.
+//  - Rage Fist: PokeRogue counts every hit you take until you switch out or faint, across wild battles like your
+//    stat stages: about 0.7 a turn (1 against a boss, which always survives to hit back) over the attacks before
+//    this one, half of C.T − 1 on average, plus this turn's if the target moves first.
+//  - Last Respects: faints in your party since the last trainer battle or new biome, about a quarter on average.
+function condMult(e, r, C, pf) {
+  const n = e.name, kinds = COND[n][1];
+  if (kinds) {
+    if ((n === 'Hex' || n === 'Wake-Up Slap') && r.abs.includes('Comatose')) return 2;
+    const gnd = !r.m.t.includes('Flying') && !r.abs.includes('Levitate');
+    const ok = k => !(e.terr === 'misty' && gnd) && !(e.terr === 'electric' && gnd && k === 'slp')
+      && !r.abs.some(a => (AB_SAFE[a] || []).includes(k))
+      && !(TYPE_SAFE[k] && r.m.t.some(t => TYPE_SAFE[k].includes(t)) && !(C.A.has('Corrosion') && (k === 'psn' || k === 'tox')));
+    const q = Math.min(1, (e.st || []).reduce((t, [ks, c]) => t + c * ks.filter(k => kinds.includes(k) && ok(k)).length / ks.length, 0));
+    return 1 + (1 - (1 - q) ** prevHits());
+  }
+  if (n === 'Brine') return S.pool === 'one' ? 1.5 : 1.3;
+  if (n === 'Acrobatics') return 1.2;
+  if (n === 'Rage Fist') return 1 + Math.min(6, (S.pool === 'one' ? 1 : 0.7) * Math.max(0, C.T - 1) / 2 + (1 - pf));
+  if (n === 'Last Respects') return 1.25;
+  return 1;
 }
 
 // Against one target, the defense each move hits, relative to the target's average defense.

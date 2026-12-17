@@ -133,6 +133,31 @@ Speeds for Gyro Ball and Electro Ball are level-100 stats with your nature,
 averaged over the target ±10% for IVs; Type combos have no Speed or weight,
 so those moves keep 60 power there.
 
+### Moves that double under a condition
+
+| Move | Condition in PokeRogue | Counted as |
+|---|---|---|
+| Hex, Infernal Parade | Target has a status (Hex: or Comatose) | Doubled by the chance an earlier hit of the move statused the target (below) |
+| Venoshock, Barb Barrage | Target is poisoned | The same, for poison |
+| Smelling Salts, Wake-Up Slap | Target is paralyzed / asleep (Wake-Up Slap: or Comatose) | The same |
+| Brine | Target under half HP | ×1.3 (×1.5 against one Pokémon, a boss with several health bars) |
+| Acrobatics | 110 power, less 11 for each held item stack you have | ×1.2 (about four stacks; later in a run, more) |
+| Rage Fist | +50 power for each hit you've taken since you were sent out, up to 350 | Hits build up like your stat stages, across wild battles: about 0.7 a turn (1 against a boss) over the attacks before, plus this turn's if the target moves first. About 120 power on a mid-speed Pokémon against wild targets |
+| Last Respects | +50 power for each of your party that fainted since the last trainer battle or new biome | ×1.25 |
+
+The status is counted only from the move's own effect chance and your ability
+(Toxic Chain, Poison Touch), on the hits you make on the same target before it:
+about 0.25 against wild Pokémon, 0.1 against a trainer's, and 1.25 against a
+boss. Immune targets (by type, ability or your Misty Terrain) don't count.
+Statuses from your other moves aren't counted, so Hex is rated low without a
+status move beside it.
+
+Left at their listed power, as their conditions are rare or can't be planned:
+Lash Out, Stomping Tantrum, Temper Flare, Retaliate and Assurance. Rollout, Ice
+Ball, Fury Cutter and Echoed Voice are counted at their first use, since they
+only grow if you use nothing else. Bitter Malice has no power boost in
+PokeRogue.
+
 ## Tera
 
 Pick a Tera type under More options. PokeRogue gives one Tera every 10 waves,
@@ -461,5 +486,6 @@ Tera's effect on your defenses, Stellar Tera, terrain you don't set with an
 ability (above), held items other than
 Wide Lens, crit items and status orbs, weather you don't set yourself (biome weather), what
 weather does to the damage you take, stat changes' effect on Gyro Ball and Electro Ball, Stakeout, Supreme
-Overlord, Sturdy and Tera Shell, and moves whose power or type depends on the
-situation (those with a nominal power are marked "varies").
+Overlord, Sturdy and Tera Shell, statuses your other moves give for Hex and the
+like, and the other moves whose power depends on the situation (Return,
+Magnitude and Punishment are marked "varies"; the rest are above).
