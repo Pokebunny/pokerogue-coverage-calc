@@ -286,10 +286,13 @@ the attacks a boost gets (T, below):
 | Intrepid Sword, Dauntless Shield | +1 Attack / Defense whenever you're sent out, which is when stages reset |
 | Download | +1 Attack against targets with lower Defense than Sp. Def, else +1 Sp. Atk: split by the pool's share |
 
-The k-th attack in a window has had k − 1 turns, and KOs come about one per
-1.5 attacks against wild Pokémon, one per 1.2 in a trainer fight, and never
-against a single boss (it has several health bars), so a KO ability averages
-(KO rate) × (T − 1) / 2 stages: about +0.8 wild, +1.5 in tough fights. The
+The k-th attack in a window has had k − 1 turns, and for a median attacker KOs
+come about one per 1.5 attacks against wild Pokémon, one per 1.2 in a trainer
+fight, and never against a single boss (it has several health bars). Harder
+hitters KO more often: the rate is scaled by (your better attacking stat ÷ the
+median fully evolved Pokémon's, both with a +10% nature)², up to 0.95 an
+attack. A KO ability averages (KO rate) × (T − 1) / 2 stages: about +0.8 wild
+and +1.5 in tough fights at the median, +1.1 and +1.6 on Naganadel. The
 counted stages are shown beside your Pokémon. A boosting move adds to them,
 and gains less from the start it gets (each stage past +1 counts less).
 

@@ -86,7 +86,7 @@ const tag = (t, txt) => `<span class="tag" style="background:${COL[t]}">${esc(tx
 const norm = s => (s || '').replace(/’/g, "'");
 const key = s => norm(s).trim().toLowerCase();
 
-let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000, MED_AT = 90, MED_HB = 1e5;
+let T, CH, MOVES, TMT, mons, byName, MED_SP = 80, MED_BULK = 14000, MED_AT = 90, MED_TOP = 100, MED_HB = 1e5;
 // Bulk at level 100 (average IVs): HP × mean defense. Base-stat products underrate HP, which gains 110 more.
 const bulk100 = (hp, df, sd) => (2 * hp + 125) * (df + sd + 20);
 const DEF = {target:'Eternatus',crit:'0',lens:'0',draw:'on',mon:'Garchomp',stab:['Dragon','Ground'],mode:'learn',src:['L','T','E','R'],ab:'Rough Skin',nature:'',tera:'',orb:'auto',pas:false,cat:'auto',pool:'fe',defab:'reg',defpas:false,k:'auto',sig:'off',pin:[],drop:[]};
@@ -314,7 +314,7 @@ function ctx() {
   // Weather from the ability or passive; Protosynthesis raises the highest stat in sun
   const wxAb = [...A].find(a => WEATHER_AB[a]) || '', nat = {at, df, sa, sd, sp};
   const proto = Object.keys(nat).reduce((a, b) => nat[b] > nat[a] ? b : a);
-  const abSt = abilityStages(m, A, proto, T, R, W);
+  const abSt = abilityStages(m, A, proto, T, R, W, Math.max(at, sa));
   // Terrain from the ability or passive, set the same way as weather. fld: the field your abilities give, as a
   // 'weather|terrain' key, on the share fldU of attacks (Mega Sol's sun is always on, alone).
   const trAb = [...A].find(a => TERRAIN_AB[a]) || '', wx = wxAb ? WEATHER_AB[wxAb] : '', tr = trAb ? TERRAIN_AB[trAb] : '';
@@ -330,9 +330,14 @@ function ctx() {
 // about one per 1.5 attacks against wild Pokémon, one per 1.2 in a trainer fight, none against a single boss
 // (it has several health bars), so they average (T − 1) / 2 of those. Speed Boost skips the turn you're sent in,
 // which is already the first. Entry abilities fire each time you're sent out, which is when stages reset.
-function abilityStages(m, A, proto, T, R, W) {
+// Those KO rates are for a median attacker; harder hitters knock out more often, so the rate scales with your
+// better attacking stat (nature and Huge Power-style abilities included) against the median fully evolved
+// Pokémon's with a +10% nature, to the power KO_EXP (a KO turns on passing a threshold, so it moves faster than
+// damage), up to 0.95 an attack.
+const KO_EXP = 2;
+function abilityStages(m, A, proto, T, R, W, top) {
   const st = {a: 0, s: 0, d: 0, f: 0, e: 0}, half = Math.max(0, T - 1) / 2;
-  const ko = S.pool === 'one' ? 0 : S.pool === 'tough' ? 1 / 1.2 : 1 / 1.5;
+  const ko = S.pool === 'one' ? 0 : Math.min(0.95, (S.pool === 'tough' ? 1 / 1.2 : 1 / 1.5) * (m ? (top / (MED_TOP * 1.1)) ** KO_EXP : 1));
   const PROTO = {at: 'a', sa: 's', df: 'd', sd: 'f', sp: 'e'};
   for (const a of A) {
     let k = KO_AB[a];
@@ -1209,6 +1214,8 @@ let D;
   MED_BULK = bulk[bulk.length >> 1] || 14000;
   const ats = mons.filter(m => m.fe).map(m => m.at).sort((a, b) => a - b);
   MED_AT = ats[ats.length >> 1] || 90;
+  const tops = mons.filter(m => m.fe).map(m => Math.max(m.at, m.sa)).sort((a, b) => a - b);
+  MED_TOP = tops[tops.length >> 1] || 100;
   const hbs = mons.filter(m => m.fe).map(m => bulk100(m.hp, m.df, m.sd)).sort((a, b) => a - b);
   MED_HB = hbs[hbs.length >> 1] || 1e5;
   if (!byName.has(key(S.mon || '')) && S.mode === 'learn') { setMon(DEF.mon); }
