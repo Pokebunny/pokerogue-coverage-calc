@@ -778,7 +778,7 @@ const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat 
 
 // Entry hazards. In PokeRogue they stay up on the enemy side across wild battles until a trainer
 // battle or a new biome, so later targets arrive chipped and every move gains. Uptime is an estimate:
-// about half of wild targets, most of a trainer's team.
+// about three-quarters of wild targets, most of a trainer's team (hazardTable).
 // Spikes stack: each hit of Ceaseless Edge adds a layer, up to 3 (1/8, 1/6, 1/4 of HP on entry), and the layers
 // last as long as the hazard. Used on each target before them, the targets after the first would meet about 2.1
 // layers in a wild biome stretch (4.4 battles) and 2.3 in a trainer's team; it isn't always used, so they're
@@ -791,7 +791,10 @@ function hazardOf(mv, C) {
   return mv.fl.includes('S') ? 'S' : mv.fl.includes('T') ? 'T' : '';
 }
 function hazardTable(R) {
-  const u = trainerLike() ? 0.8 : 0.5, sp = spikesChip(spikesLayers());
+  // Uptime: the share of targets that come in after the hazard is up, if you set it on the first. A trainer's team
+  // of 5.2: 0.8. Wild: (N − 1) / N over the wild stretch before the next reset (N: the same 4.4 a boost gets, from
+  // a random point in it, so the whole stretch is longer and this errs low): 0.77.
+  const N = D.boostWild || 4.4, u = trainerLike() ? 0.8 : (N - 1) / N, sp = spikesChip(spikesLayers());
   const chip = (r, h) => {
     if (r.abs.includes('Magic Guard')) return 0;
     if (h === 'S') return Math.min(0.5, 0.125 * r.m.t.reduce((p, d) => p * CH[d].Rock, 1));
@@ -1122,7 +1125,7 @@ function render() {
     const fixes = groups(R, i => R.bm[i] < 1 && d.b[i] >= 1), ses = groups(R, i => R.bm[i] >= 1 && R.bm[i] < 2 && d.b[i] >= 2);
     const alts = R.singles.filter(x => x.c.cat !== 2 && x.c.type === s.c.type && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
-      ${s.c.hz ? `<p class="note">Includes the ${s.c.hz === 'S' ? 'Stealth Rock' : 'Spikes'} chip on targets that come in after it, which helps all your moves: counted as up ${S.pool === 'one' ? 'most of the time' : trainerLike() ? 'for most of a trainer\'s team' : 'for about half of wild targets'}.</p>` : ''}
+      ${s.c.hz ? `<p class="note">Includes the ${s.c.hz === 'S' ? 'Stealth Rock' : 'Spikes'} chip on targets that come in after it, which helps all your moves: counted as up ${S.pool === 'one' ? 'most of the time' : trainerLike() ? 'for most of a trainer\'s team' : 'for about three-quarters of wild targets'}.</p>` : ''}
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div><div><b>${n(s.fix)}</b>walls broken</div><div><b>${n(s.se)}</b>new super-effective</div></div>
       <h3>Walls it breaks</h3>${grpHtml(fixes, 6)}<h3>Neutral targets it now hits super effectively</h3>${grpHtml(ses, 6)}
       ${alts.length ? `<h3>Other ${esc(s.c.type)} moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
