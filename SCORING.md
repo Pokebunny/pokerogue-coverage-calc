@@ -365,6 +365,41 @@ of attacks each covers.
 | Morning Sun, Synthesis, Moonlight, Shore Up | See healing above |
 | Rock types in sand, Ice types in snow | ×1.5 Sp. Def / Defense |
 
+## Terrain
+
+Like weather, terrain counts only when **an ability or unlocked passive sets
+it**: Electric Surge and Hadron Engine (Electric Terrain), Psychic Surge, Misty
+Surge and Grassy Surge. PokeRogue sets it on every switch-in and again at each
+new biome, for 5 turns, so it's counted on the same share of attacks as
+ability weather. If you also have a weather move, its weather is counted as
+falling inside the terrain's turns.
+
+Most effects need the Pokémon to be **grounded**: not Flying type and without
+Levitate. "You" effects need you grounded, and "target" effects need the
+target grounded, worked out per target.
+
+| In terrain | Effect |
+|---|---|
+| Electric, Grassy, Psychic | Moves of that type ×1.3 (you grounded) |
+| Terrain Pulse | 100 power and the terrain's type: Electric, Grass, Psychic or Fairy (you grounded; can be your best STAB of that type) |
+| Rising Voltage | ×2 on grounded targets in Electric Terrain |
+| Expanding Force | ×1.5 in Psychic Terrain (you grounded) |
+| Psyblade | ×1.5 in Electric Terrain (you grounded) |
+| Grassy Glide | +1 priority in Grassy Terrain (you grounded) |
+| Psychic Terrain | Your priority moves fail on grounded targets |
+| Misty Terrain | Dragon moves halved on grounded targets, which also can't be statused or confused |
+| Electric Terrain | Grounded targets can't be put to sleep |
+| Grassy Terrain | Earthquake, Bulldoze and Magnitude halved on grounded targets |
+| Hadron Engine | ×1.33 on special hits in Electric Terrain |
+| Quark Drive | ×1.3 on your highest stat (or +1 Speed) in Electric Terrain |
+| Surge Surfer | +2 Speed in Electric Terrain |
+| Grass Pelt | ×1.5 Defense in Grassy Terrain |
+
+Not counted: terrain moves (Electric Terrain and the like), Seed Sower, biome
+terrain, Grassy Terrain's healing (it heals both sides), Misty Terrain stopping
+your own orb's status while you're grounded, and what terrain does to the moves
+used against you.
+
 ## Status orbs and Facade
 
 Facade is 70 power, and 140 while you're burned, poisoned or paralyzed; it
@@ -422,8 +457,8 @@ its best are listed under it as close, for rows that add at least 1%.
 
 ## Not modelled
 
-Tera's effect on your defenses, Stellar Tera, terrain (Electric, Psychic,
-Grassy and Misty Surge, Hadron Engine and Quark Drive), held items other than
+Tera's effect on your defenses, Stellar Tera, terrain you don't set with an
+ability (above), held items other than
 Wide Lens, crit items and status orbs, weather you don't set yourself (biome weather), what
 weather does to the damage you take, stat changes' effect on Gyro Ball and Electro Ball, Stakeout, Supreme
 Overlord, Sturdy and Tera Shell, and moves whose power or type depends on the

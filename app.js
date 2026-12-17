@@ -33,7 +33,7 @@ const DROP_PUNISH = new Set(['Defiant', 'Competitive']);
 const VARPOW = {'Gyro Ball': 'more against faster targets', 'Electro Ball': 'more against slower targets', 'Low Kick': "by the target's weight",
   'Grass Knot': "by the target's weight", 'Heavy Slam': 'by how much heavier you are', 'Heat Crash': 'by how much heavier you are',
   'Crush Grip': "by the target's HP", 'Wring Out': "by the target's HP", 'Hard Press': "by the target's HP"};
-const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard','Dragonize','Fire Mane','Normalize','Dark Aura','Fairy Aura','Sword of Ruin','Beads of Ruin','Neuroforce','Mega Sol','Protean','Libero','Parental Bond','Analytic','Moxie','Beast Boost','Soul-Heart','Speed Boost','Intrepid Sword','Dauntless Shield','Download','Compound Eyes','Victory Star','Quick Draw','Blaze','Torrent','Overgrow','Swarm','Toxic Chain','Poison Touch','Stench','Long Reach'];
+const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard','Dragonize','Fire Mane','Normalize','Dark Aura','Fairy Aura','Sword of Ruin','Beads of Ruin','Neuroforce','Mega Sol','Protean','Libero','Parental Bond','Analytic','Electric Surge','Psychic Surge','Misty Surge','Grassy Surge','Hadron Engine','Quark Drive','Surge Surfer','Moxie','Beast Boost','Soul-Heart','Speed Boost','Intrepid Sword','Dauntless Shield','Download','Compound Eyes','Victory Star','Quick Draw','Blaze','Torrent','Overgrow','Swarm','Toxic Chain','Poison Touch','Stench','Long Reach'];
 // Moves whose type is the form's: Arceus and Silvally take their first type, Ogerpon's masks and Paldean Tauros
 // breeds their second
 const FORM_MOVE = {Judgment: /^(Arceus|Silvally)/, 'Multi-Attack': /^(Arceus|Silvally)/, 'Ivy Cudgel': /^Ogerpon/, 'Raging Bull': /^Paldean Tauros/};
@@ -53,7 +53,16 @@ const WEATHER_AB = {Drizzle: 'rain', Drought: 'sun', 'Sand Stream': 'sand', 'Sno
 const WEATHER_NAME = {sun: 'sun', 'sun!': 'harsh sun', rain: 'rain', 'rain!': 'heavy rain', sand: 'sandstorm', hail: 'hail', snow: 'snow'};
 const WEATHER_SPEED = {Chlorophyll: ['sun'], 'Swift Swim': ['rain'], 'Sand Rush': ['sand'], 'Slush Rush': ['hail', 'snow']};
 const WEATHER_BALL = {sun: 'Fire', rain: 'Water', sand: 'Rock', hail: 'Ice', snow: 'Ice'};
-const wBase = w => (w || '').replace('!', '');
+// Terrain you set yourself, from an ability or unlocked passive: like weather, on every switch-in and new biome,
+// for 5 turns. A set's field state is a key 'weather|terrain' ('rain', '|electric', 'sun|electric').
+const TERRAIN_AB = {'Electric Surge': 'electric', 'Hadron Engine': 'electric', 'Psychic Surge': 'psychic', 'Misty Surge': 'misty', 'Grassy Surge': 'grassy'};
+const TERRAIN_NAME = {electric: 'Electric Terrain', psychic: 'Psychic Terrain', misty: 'Misty Terrain', grassy: 'Grassy Terrain'};
+const TERRAIN_TYPE = {electric: 'Electric', psychic: 'Psychic', misty: 'Fairy', grassy: 'Grass'};
+const TERRAIN_BOOST = {electric: 'Electric', psychic: 'Psychic', grassy: 'Grass'};
+const TERRAIN_MOVE = {'Rising Voltage': 'double power on grounded targets in Electric Terrain', 'Expanding Force': '×1.5 in Psychic Terrain',
+  'Terrain Pulse': "100 power and the terrain's type in terrain", Psyblade: '×1.5 in Electric Terrain', 'Grassy Glide': '+1 priority in Grassy Terrain'};
+const GRASSY_HALF = new Set(['Earthquake', 'Bulldoze', 'Magnitude']);
+const wBase = w => (w || '').split('|')[0].replace('!', ''), terrOf = w => (w || '').split('|')[1] || '';
 // Healing moves: valued as a multiplier of 1 + HEAL_C × heal on every hit (healOf; Recover on a median-bulk
 // Pokémon: ×1.1). Started low on purpose: raise it if healing never makes a set.
 const HEAL_C = 0.2;
@@ -247,6 +256,11 @@ function setupFx(list, C, w = '') {
     if ((b === 'sand' && C.types.includes('Rock')) || (b === 'snow' && C.types.includes('Ice'))) defv *= defV(1);
     if (b === 'sun' && C.A.has('Solar Power')) hp *= 0.9;
   }
+  // Terrain: Surge Surfer doubles Speed (+2), Quark Drive on Speed ×1.5 (+1), Grass Pelt ×1.5 Defense
+  const tr = terrOf(w);
+  if (tr === 'electric' && C.A.has('Surge Surfer')) st.e = clamp(st.e + 2);
+  if (tr === 'electric' && C.A.has('Quark Drive') && C.proto === 'sp') st.e = clamp(st.e + 1);
+  if (tr === 'grassy' && C.A.has('Grass Pelt')) defv *= defV(1);
   const pos = Object.values(st).reduce((t, v) => t + Math.max(0, v), 0);
   return {n: list.length, st, pos, hp, turn: C.T / (C.T + list.length), defv, plain: !list.length && hp === 1 && defv === 1 && !st.a && !st.s && !st.e};
 }
@@ -300,8 +314,14 @@ function ctx() {
   const wxAb = [...A].find(a => WEATHER_AB[a]) || '', nat = {at, df, sa, sd, sp};
   const proto = Object.keys(nat).reduce((a, b) => nat[b] > nat[a] ? b : a);
   const abSt = abilityStages(m, A, proto, T, R, W);
+  // Terrain from the ability or passive, set the same way as weather. fld: the field your abilities give, as a
+  // 'weather|terrain' key, on the share fldU of attacks (Mega Sol's sun is always on, alone).
+  const trAb = [...A].find(a => TERRAIN_AB[a]) || '', wx = wxAb ? WEATHER_AB[wxAb] : '', tr = trAb ? TERRAIN_AB[trAb] : '';
+  const wxU = wxAb === 'Mega Sol' ? 1 : Math.min(1, 5 / T);
   return {m, A, abSt, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df, nature, natDef, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a)),
-    types: m ? m.t : [], hb, orb, chip, tera: ORDER.includes(S.tera) ? S.tera : '', wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: wxAb === 'Mega Sol' ? 1 : Math.min(1, 5 / T), proto};
+    types: m ? m.t : [], hb, orb, chip, tera: ORDER.includes(S.tera) ? S.tera : '', wx, wxAb, wxU, proto,
+    tr, trAb, fld: wx + (tr ? '|' + tr : ''), fldU: tr ? Math.min(1, 5 / T) : wxU,
+    gnd: !(m && m.t.includes('Flying')) && !A.has('Levitate')};
 }
 
 // Expected stat stages from your abilities over the attacks a boost gets (T). PokeRogue keeps stages across wild
@@ -426,11 +446,11 @@ function eff(mv, C) {
 
 // The move as used in weather w: Fire/Water ×1.5/×0.5 (failing in heavy rain / harsh sun), Weather Ball's type
 // and power, weather accuracy (Thunder, Hurricane, Blizzard, the Storms), Solar Beam / Electro Shot charging,
-// and your ability's weather boosts.
+// and your ability's weather boosts. Then terrain (w's part after '|'), if any: see inTerrain.
 function inWeather(e, C, w) {
-  const b = wBase(w);
-  if (!b) return e;
-  const heavy = w.endsWith('!'), wx = e.wx || '';
+  const b = wBase(w), tr = terrOf(w);
+  if (!b) return tr ? inTerrain(e, C, tr) : e;
+  const heavy = w.split('|')[0].endsWith('!'), wx = e.wx || '';
   let type = e.type, stab = e.stab, k = e.k;
   if (wx.includes('B')) {
     type = WEATHER_BALL[b]; stab = stabOf(type, C);
@@ -451,7 +471,31 @@ function inWeather(e, C, w) {
     if (C.A.has('Flower Gift') && bucket === 'at') k *= 1.5;
     if (C.A.has('Protosynthesis') && C.proto === bucket) k *= 1.3;
   }
-  return {...e, type, stab, k};
+  const out = {...e, type, stab, k};
+  return tr ? inTerrain(out, C, tr) : out;
+}
+
+// The move as used in your terrain tr. If you're grounded (not Flying, no Levitate): Electric, Grass and Psychic
+// moves ×1.3 in their terrain, Terrain Pulse's type and double power, Expanding Force and Psyblade ×1.5, Grassy
+// Glide's priority. Hadron Engine (Sp. Atk ×4/3) and Quark Drive (highest stat ×1.3) need only the terrain.
+// Effects that depend on the target being grounded are per target, in extra().
+function inTerrain(e, C, tr) {
+  let type = e.type, stab = e.stab, k = e.k, pri = e.pri, pw = e.pw;
+  const bucket = e.fl.includes('D') ? 'df' : e.fl.includes('X') ? (C.at > C.sa ? 'at' : 'sa') : e.cat === 0 ? 'at' : 'sa';
+  if (C.gnd) {
+    if (e.name === 'Terrain Pulse') {
+      type = TERRAIN_TYPE[tr]; stab = stabOf(type, C);
+      k *= 2 / (C.A.has('Technician') ? 1.5 : 1) / (e.type !== e.mvType && e.type !== 'Normal' ? 1.2 : 1);
+    }
+    if (TERRAIN_BOOST[tr] === type) k *= 1.3;
+    if ((e.name === 'Expanding Force' && tr === 'psychic') || (e.name === 'Psyblade' && tr === 'electric')) k *= 1.5;
+    if (e.name === 'Grassy Glide' && tr === 'grassy' && pri <= 0) { pri += 1; pw = 1; }
+  }
+  if (tr === 'electric') {
+    if (C.A.has('Hadron Engine') && bucket === 'sa') k *= 4 / 3;
+    if (C.A.has('Quark Drive') && C.proto === bucket) k *= 1.3;
+  }
+  return {...e, type, stab, k, pri, pw, terr: tr};
 }
 
 // Healing against one target in weather w, in Recover units of 0.5. A heal is worth more the closer it comes to
@@ -533,6 +577,16 @@ function extra(e, r, C) {
   if (e.fl.includes('V')) x *= 1.75;
   // Analytic: ×1.3 when you move last (priority aside, by Speed against this target)
   if (C.A.has('Analytic') && e.pri <= 0) x *= 1 + 0.3 * (e.pri < 0 ? 1 : 1 - pf);
+  // Your terrain, on grounded targets (not Flying, no Levitate): Rising Voltage doubles in Electric Terrain, Misty
+  // Terrain halves Dragon moves, Grassy Terrain halves Earthquake, Bulldoze and Magnitude, and Psychic Terrain
+  // stops priority moves (on the share of uses that have priority)
+  const gnd = !r.m.t.includes('Flying') && !r.abs.includes('Levitate');
+  if (e.terr && gnd) {
+    if (e.terr === 'electric' && e.name === 'Rising Voltage') x *= 2;
+    if (e.terr === 'misty' && e.type === 'Dragon') x *= 0.5;
+    if (e.terr === 'grassy' && GRASSY_HALF.has(e.name)) x *= 0.5;
+    if (e.terr === 'psychic' && e.pri > 0) x *= 1 - e.pw;
+  }
   if (S.draw !== 'on') return x;
   // Priority is worth the most against targets that would otherwise move first, and moving last
   // costs the most against ones you'd outspeed; both matter more the frailer you are.
@@ -568,6 +622,8 @@ function extra(e, r, C) {
     let v = 0;
     for (const k of kinds) {
       if (abs.some(a => AB_SAFE[a] && AB_SAFE[a].includes(k))) continue;
+      // Misty Terrain blocks every status and confusion on grounded targets, Electric Terrain blocks sleep
+      if (gnd && ((e.terr === 'misty' && k !== 'flinch') || (e.terr === 'electric' && k === 'slp'))) continue;
       if (TYPE_SAFE[k] && r.m.t.some(t => TYPE_SAFE[k].includes(t)) && !(C.A.has('Corrosion') && (k === 'psn' || k === 'tox'))) continue;
       v += STATUS_VAL[k] * (k === 'flinch' ? pf : 1);
     }
@@ -704,10 +760,10 @@ function baseMoves(C, pool, val) {
     let best = null, bv = -Infinity;
     const seen = [];
     // judged in and out of the ability's weather, by its share of attacks (Weather Ball in rain is a Water move)
-    for (const m of pool) { if (m.cat === 2) continue; const e = eff(m, C), ew = inWeather(e, C, C.wx); if (ew.type !== t || !catOK(e)) continue; const v = C.wx && C.wxU < 1 ? C.wxU * val(ew) + (1 - C.wxU) * val(e) : val(ew); seen.push([e, v]); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
+    for (const m of pool) { if (m.cat === 2) continue; const e = eff(m, C), ew = inWeather(e, C, C.fld); if (ew.type !== t || !catOK(e)) continue; const v = C.fld && C.fldU < 1 ? C.fldU * val(ew) + (1 - C.fldU) * val(e) : val(ew); seen.push([e, v]); if (v > bv + 1e-9 || (v > bv - 1e-9 && e.k > best.k)) { best = e; bv = Math.max(v, bv); } }
     // Runners-up within 5% of its damage on their own, up to three
     const alts = seen.filter(([e, v]) => e !== best && v >= bv - Math.log2(1.05)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e, v]) => ({c: e, d: v - bv}));
-    if (best) auto.push({...best, auto: 1, shown: inWeather(best, C, C.wx).type, alts});
+    if (best) auto.push({...best, auto: 1, shown: inWeather(best, C, C.fld).type, alts});
   }
   return [...auto, ...pinned];
 }
@@ -739,7 +795,7 @@ function compute() {
   const N = R.length, bm = new Float64Array(N);
   const baseAtk = base.filter(m => m.cat !== 2), baseBoost = base.filter(isBoost), baseHeal = base.filter(isHeal);
   // Weathers in play: none, the ability's, and any a weather move could set. Hits are worked out in each.
-  const WS = [...new Set(['', C.wx, ...[...baseBoost, ...cands].map(m => m.weather)].map(x => x || ''))];
+  const WS = [...new Set(['', C.fld, ...[...baseBoost, ...cands].map(m => m.weather ? m.weather + (C.tr ? '|' + C.tr : '') : '')])];
   // With a Tera type picked, attacks are worked out both Terastallized and not (C0), and mixed by teraShare()
   const teraOn = !!C.tera, C0 = {...C, tera: ''}, offOf = m => teraOn ? eff(m.raw, C0) : m;
   const baseHits = (list, walls) => {
@@ -780,12 +836,16 @@ function compute() {
     const sup = J.filter(j => !ci[j]).map(j => cands[j]), atk = J.filter(j => ci[j]).map(j => ci[j]);
     const boosts = [...baseBoost, ...sup.filter(isBoost)], heals = [...baseHeal, ...sup.filter(isHeal)].map(m => healArr.get(m.key));
     const wm = C.wx ? '' : (boosts.find(m => m.weather) || {}).weather || '';
-    const w = C.wx || wm, u = C.wx ? C.wxU : wm ? Math.min(1, 4 / C.T) : 0;
-    let parts = (u >= 1 ? [[w, 1]] : u > 0 ? [['', 1 - u], [w, u]] : [['', 1]]).map(([w, p]) => ({w, p, fx: setupFx(boosts, C, w), bh: bh[w]}));
+    // uA: share in your abilities' field; uM: in your weather move's. With a terrain ability as well, the move's
+    // weather is counted inside the terrain's window.
+    const uA = C.fld ? C.fldU : 0, uM = wm ? Math.min(1, 4 / C.T) : 0;
+    const segs = !wm ? [['', 1 - uA], [C.fld, uA]] : !C.tr ? [['', 1 - uM], [wm, uM]]
+      : [['', 1 - Math.max(uA, uM)], [C.fld, Math.max(0, uA - uM)], [wm + '|' + C.tr, uM]];
+    let parts = segs.filter(([, p]) => p > 1e-9).map(([w, p]) => ({w, p, fx: setupFx(boosts, C, w), bh: bh[w]}));
     // Tera Blast in a Tera type counts as Terastallized on the Tera share of attacks only
     if (teraOn || atk.some(c => c.variant)) { const t = teraShare(); parts = parts.flatMap(q => [{...q, p: q.p * t}, {...q, p: q.p * (1 - t), off: true, bh: bhOff[q.w]}]).filter(q => q.p > 0); }
     const H = [...new Set([...baseHz, ...J.map(j => cands[j].hz).filter(Boolean)])];
-    return {atk, heals, parts, H};
+    return {atk, heals, parts, H, u: wm ? uM : uA};
   };
   const h = [0, 0, 0, 0, 0, 0];
   const valAt = (i, P) => {
@@ -811,13 +871,13 @@ function compute() {
       if (bm[i] < 1 && y >= 1) fix += R[i].w;
       if (bm[i] < 2 && y >= 2) se += R[i].w;
     }
-    return {g: g / W, fix, se, w: P.parts[P.parts.length - 1].w, u: P.parts.length > 1 ? P.parts[1].p : P.parts[0].w ? 1 : 0};
+    return {g: g / W, fix, se, u: P.u};
   };
   const singles = cands.map((c, j) => ({j, c, ...score([j])}));
   // one row per type (its best move), plus moves with their own type rules
   const best = new Map(), byGroup = new Map();
   for (const s of singles) {
-    const key = s.c.teraT ? 'teraBlast' : s.c.cat === 2 || /[FAPSTO]/.test(s.c.fl) || (s.c.wx || '').includes('B') ? s.c.key : s.c.type;
+    const key = s.c.teraT ? 'teraBlast' : s.c.cat === 2 || /[FAPSTO]/.test(s.c.fl) || (s.c.wx || '').includes('B') || s.c.name === 'Terrain Pulse' ? s.c.key : s.c.type;
     if (!best.has(key) || s.g > best.get(key).g) best.set(key, s);
     if (!byGroup.has(key)) byGroup.set(key, []);
     byGroup.get(key).push(s);
@@ -880,7 +940,7 @@ const mvTag = m => tag(m.shown || m.type, m.name);
 
 function renderControls(C, R) {
   $('mon').value = S.mon || '';
-  $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa} · Speed ${C.m.sp}${C.m.p ? ' · Passive: ' + C.m.p : ''}${C.wx ? ` · ${C.wxAb} sets ${WEATHER_NAME[C.wx]} (counted on ${Math.round(C.wxU * 100)}% of attacks)` : ''}${abStNote(C)}`
+  $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa} · Speed ${C.m.sp}${C.m.p ? ' · Passive: ' + C.m.p : ''}${C.wx ? ` · ${C.wxAb} sets ${WEATHER_NAME[C.wx]} (counted on ${Math.round(C.wxU * 100)}% of attacks)` : ''}${C.tr ? ` · ${C.trAb} sets ${TERRAIN_NAME[C.tr]} (counted on ${Math.round(C.fldU * 100)}% of attacks${C.gnd ? '' : "; you aren't grounded, so only its effects on targets and your abilities count"})` : ''}${abStNote(C)}`
     : S.mode === 'learn' ? 'Pick a Pokémon to see the moves it can learn.' : '';
   for (const el of document.querySelectorAll('#src .chip')) el.setAttribute('aria-pressed', S.src.includes(el.dataset.t));
   const abl = C.m ? [...new Set(C.m.a.filter(Boolean))] : ATK_ABILITIES;
@@ -1000,7 +1060,7 @@ function render() {
       ${alts.length ? `<h3>Other boosting moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
   else if (s.c.cat === 2) {
-    const fx = setupFx([s.c], {...C, abSt: {a: 0, s: 0, d: 0, f: 0, e: 0}}, C.wx), boosts = [['a', 'physical'], ['s', 'special'], ['d', 'Body Press']].filter(([k]) => fx.st[k]).map(([k, w]) => `×${+atkV(fx.st[k]).toFixed(2)} on ${w} hits`);
+    const fx = setupFx([s.c], {...C, abSt: {a: 0, s: 0, d: 0, f: 0, e: 0}}, C.fld), boosts = [['a', 'physical'], ['s', 'special'], ['d', 'Body Press']].filter(([k]) => fx.st[k]).map(([k, w]) => `×${+atkV(fx.st[k]).toFixed(2)} on ${w} hits`);
     const alts = R.singles.filter(x => isBoost(x.c) && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>
