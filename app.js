@@ -12,7 +12,28 @@ const MOLD = new Set(['Mold Breaker','Teravolt','Turboblaze']);
 const ATE = {Aerilate:'Flying',Pixilate:'Fairy',Refrigerate:'Ice',Galvanize:'Electric',Dragonize:'Dragon'};
 const TYPEBOOST = {'Fire Mane':['Fire',1.5],'Dark Aura':['Dark',4/3],'Fairy Aura':['Fairy',4/3],'Water Bubble':['Water',2],Steelworker:['Steel',1.5],'Steely Spirit':['Steel',1.5],"Dragon's Maw":['Dragon',1.5],Transistor:['Electric',1.3],'Rocky Payload':['Rock',1.5]};
 const FLAGBOOST = {'Strong Jaw':['b',1.5],'Iron Fist':['p',1.2],'Mega Launcher':['u',1.5],Sharpness:['s',1.5],'Tough Claws':['c',1.3],Reckless:['r',1.2],'Sheer Force':['e',1.3],'Punk Rock':['d',1.3]};
-const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard','Dragonize','Fire Mane','Normalize','Dark Aura','Fairy Aura','Sword of Ruin','Beads of Ruin','Neuroforce','Mega Sol','Protean','Libero','Parental Bond','Analytic'];
+// Pinch abilities: ×1.5 to one type at a third of your HP or less, counted on about 15% of attacks
+const PINCH = {Blaze: 'Fire', Torrent: 'Water', Overgrow: 'Grass', Swarm: 'Bug'};
+for (const [a, t] of Object.entries(PINCH)) TYPEBOOST[a] = [t, 1 + 0.5 * 0.15];
+// Stat boosts from abilities: on each KO (Moxie and the like; Beast Boost raises your highest stat, '*'), each turn
+// (Speed Boost), or each time you're sent out (Intrepid Sword, Dauntless Shield; Download by the target's defenses)
+const KO_AB = {Moxie: 'a', 'Chilling Neigh': 'a', 'Grim Neigh': 's', 'Soul-Heart': 's', 'Beast Boost': '*', 'As One': '?'};
+const ENTRY_AB = {'Intrepid Sword': 'a', 'Dauntless Shield': 'd'};
+// Your abilities that add a status chance to your hits: [statuses, chance, contact only]
+const HIT_STATUS_AB = {'Toxic Chain': [['tox'], 0.3, false], 'Poison Touch': [['psn'], 0.3, true], Stench: [['flinch'], 0.1, false]};
+// Target abilities that punish contact: Rough Skin and Iron Barbs take 1/8 of your HP each hit; the rest have a
+// 30% chance to give you a status, which costs you about this share of your later damage
+const CONTACT_HP = new Set(['Rough Skin', 'Iron Barbs']);
+const CONTACT_STATUS = {'Flame Body': ['brn'], Static: ['par'], 'Poison Point': ['psn'], 'Effect Spore': ['slp', 'par', 'psn']};
+const STATUS_COST = {brn: 0.06, par: 0.12, psn: 0.06, slp: 0.15};
+// Target abilities that block your stat drops (Big Pecks: Defense only), and ones that punish them
+const DROP_BLOCK = new Set(['Clear Body', 'White Smoke', 'Full Metal Body', 'Mirror Armor']);
+const DROP_PUNISH = new Set(['Defiant', 'Competitive']);
+// Moves whose power varies, worked out per target (in extra): what it depends on
+const VARPOW = {'Gyro Ball': 'more against faster targets', 'Electro Ball': 'more against slower targets', 'Low Kick': "by the target's weight",
+  'Grass Knot': "by the target's weight", 'Heavy Slam': 'by how much heavier you are', 'Heat Crash': 'by how much heavier you are',
+  'Crush Grip': "by the target's HP", 'Wring Out': "by the target's HP", 'Hard Press': "by the target's HP"};
+const ATK_ABILITIES = ['No Guard','Super Luck','Sniper','Triage','Gale Wings','Contrary','Simple','Serene Grace','Adaptability','Tinted Lens','Scrappy',"Mind's Eye",'Mold Breaker','Technician','Huge Power','Sheer Force','Tough Claws','Strong Jaw','Iron Fist','Mega Launcher','Sharpness','Reckless','Punk Rock','Skill Link','Aerilate','Pixilate','Refrigerate','Galvanize','Liquid Voice','Water Bubble','Steelworker',"Dragon's Maw",'Transistor','Rocky Payload','Gorilla Tactics','Hustle','Drought','Drizzle','Sand Stream','Snow Warning','Chlorophyll','Swift Swim','Sand Rush','Slush Rush','Solar Power','Sand Force','Guts','Toxic Boost','Flare Boost','Poison Heal','Marvel Scale','Magic Guard','Dragonize','Fire Mane','Normalize','Dark Aura','Fairy Aura','Sword of Ruin','Beads of Ruin','Neuroforce','Mega Sol','Protean','Libero','Parental Bond','Analytic','Moxie','Beast Boost','Soul-Heart','Speed Boost','Intrepid Sword','Dauntless Shield','Download','Compound Eyes','Victory Star','Quick Draw','Blaze','Torrent','Overgrow','Swarm','Toxic Chain','Poison Touch','Stench','Long Reach'];
 // Moves whose type is the form's: Arceus and Silvally take their first type, Ogerpon's masks and Paldean Tauros
 // breeds their second
 const FORM_MOVE = {Judgment: /^(Arceus|Silvally)/, 'Multi-Attack': /^(Arceus|Silvally)/, 'Ivy Cudgel': /^Ogerpon/, 'Raging Bull': /^Paldean Tauros/};
@@ -45,7 +66,7 @@ const isHeal = m => m.cat === 2 && !!m.heal, isBoost = m => m.cat === 2 && !m.he
 const ORB_AB = {Guts: 'brn', 'Marvel Scale': 'brn', 'Flare Boost': 'brn', 'Toxic Boost': 'tox', 'Poison Heal': 'tox'};
 const ORB_NAME = {brn: 'Flame Orb', tox: 'Toxic Orb'};
 const PRIO_BLOCK = new Set(['Queenly Majesty', 'Dazzling', 'Armor Tail']);
-const UNIGNORABLE = new Set(['Comatose', 'Liquid Ooze', 'No Guard', 'Magic Guard']);
+const UNIGNORABLE = new Set(['Comatose', 'Liquid Ooze', 'No Guard', 'Magic Guard', 'Shadow Shield', 'Full Metal Body']);
 const SOURCES = [['L','Level-up'],['T','TM'],['E','Egg move'],['R','Rare egg move']];
 const TIERS = ['Common','Great','Ultra'];
 
@@ -91,6 +112,7 @@ function powerLabel(m) {
   if (m.gen || m.cat === 2) return '';
   if (m.fl.includes('I')) return Array.from({length: m.hits}, (_, k) => m.power * (k + 1)).join('/');
   if (m.name === 'Facade') return curOrb ? `${m.power * 2} (with the ${ORB_NAME[curOrb]})` : `${m.power} (${m.power * 2} with a status, so with a Flame or Toxic Orb)`;
+  if (VARPOW[m.name]) return `varies, ${VARPOW[m.name]}`;
   return m.power + (m.fl.includes('v') ? ' (varies)' : '') + (m.hits > 1 ? ` ×${m.hits === 3.1 ? '2–5' : m.hits}` : '')
     + (m.fl.includes('j') ? ` (${m.power * 2} 30% of the time)` : '') + (m.fl.includes('Q') ? ` (${Math.round(m.power * 1.5)} vs a held item)` : '') + (m.fl.includes('o') ? ` (${Math.round(m.power * 4 / 3)} if super effective)` : '');
 }
@@ -101,6 +123,7 @@ function drawbacks(m) {
   if (fl.includes('Z')) out.push('locks in, then confuses');
   if (m.pri) out.push(`${m.pri > 0 ? '+' : '−'}${Math.abs(m.pri)} priority${m.pw === 0.5 ? ' at full HP' : ''}`);
   if (fl.includes('J')) out.push('doubles if you move first');
+  if (m.name === 'Payback') out.push('doubles if the target moves first');
   if (fl.includes('V')) out.push('doubles if the target hit you first');
   if (fl.includes('L')) out.push('seeds the target');
   if (m.drain) out.push(`heals ${Math.round(m.drain * 100)}% of damage`);
@@ -171,7 +194,7 @@ const atkV = s => s <= 1 ? stageMult(s) ** 0.75 : 1.5 ** 0.75 * (stageMult(s) / 
 // Your own stages last about C.T more attacks (they carry across wild battles), so an attack's change
 // counts on the share T/(T+1) of your hits; a change to the target lasts that fight only, about half.
 function statEffects(mv, C) {
-  let x = 1;
+  let x = 1, xt = 1, xd = 1, drop = 0;
   const notes = [];
   const atkStat = mv.fl.includes('D') ? 'd' : mv.fl.includes('X') ? (C.at > C.sa ? 'a' : 's') : mv.cat === 0 ? 'a' : 's';
   const defStat = mv.cat === 0 ? 'd' : 'f';
@@ -189,17 +212,22 @@ function statEffects(mv, C) {
       if (self && k === atkStat) x *= 1 + c * C.w * (atkV(st) - 1);
       else if (self && k === 'e') x *= 1 + c * C.w * (C.spv(st) - 1);
       else if (self && (k === 'd' || k === 'f')) x *= 1 + c * C.w * (defV(st) - 1);
-      else if (!self && k === defStat) x *= 1 + 0.5 * c * (atkV(-st) - 1);
-      else if (!self && k === 'e') x *= 1 + 0.5 * c * (C.spv(-st) - 1);
+      else if (!self && k === defStat) { const y = 1 + 0.5 * c * (atkV(-st) - 1); xt *= y; if (k === 'd') xd *= y; }
+      else if (!self && k === 'e') xt *= 1 + 0.5 * c * (C.spv(-st) - 1);
     }
+    if (!self && st < 0) drop = Math.max(drop, c);
   }
-  return {x, notes};
+  // xt: the part from the target's stats, which some abilities block (xd: Defense alone); drop: chance of any drop
+  return {x: x * xt, xt, xd, drop, notes};
 }
 
 // A set's boosting moves, combined: stages add up, each costs a turn (T attacks then get the boost
 // instead of T + n), and HP costs count like recoil.
 function setupFx(list, C, w = '') {
-  const st = {a: 0, s: 0, d: 0, f: 0, e: 0}, b = wBase(w), clamp = v => Math.max(-6, Math.min(6, v));
+  const b = wBase(w), clamp = v => Math.max(-6, Math.min(6, v));
+  // Stages from your abilities (expected over the attacks a boost gets), turned by Contrary and Simple too
+  const st = {a: 0, s: 0, d: 0, f: 0, e: 0};
+  for (const k in st) st[k] = clamp(C.abSt[k] * (C.A.has('Contrary') ? -1 : 1) * (C.A.has('Simple') ? 2 : 1));
   let hp = 1;
   for (const m of list) {
     for (const [stats, stages] of m.sc) for (const k of stats) {
@@ -220,7 +248,7 @@ function setupFx(list, C, w = '') {
     if (b === 'sun' && C.A.has('Solar Power')) hp *= 0.9;
   }
   const pos = Object.values(st).reduce((t, v) => t + Math.max(0, v), 0);
-  return {n: list.length, st, pos, hp, turn: C.T / (C.T + list.length), defv, plain: !list.length && hp === 1 && defv === 1 && !st.e};
+  return {n: list.length, st, pos, hp, turn: C.T / (C.T + list.length), defv, plain: !list.length && hp === 1 && defv === 1 && !st.a && !st.s && !st.e};
 }
 
 // Side effects as a multiplier on a move's value. Recoil and crashes cost more than the damage they
@@ -237,7 +265,7 @@ function sideEffects(mv, C) {
   if (mv.fl.includes('E')) x *= 0.85;
   if (mv.fl.includes('G')) x *= 0.95;
   if (mv.fl.includes('U')) x *= 0.9;
-  if (S.draw !== 'on') return {x, notes: se.notes};
+  if (S.draw !== 'on') return {x, notes: se.notes, xt: 1, xd: 1, drop: 0};
   // Double battles: hitting both foes is a small plus; also hitting your partner nets a small minus.
   if (mv.fl.includes('n')) x *= 1.05;
   if (mv.fl.includes('N')) x *= 0.95;
@@ -246,7 +274,7 @@ function sideEffects(mv, C) {
   if (mv.fl.includes('K') && !A.has('Magic Guard')) x *= 0.85;
   // Glaive Rush: you take double damage until your next turn, worse the frailer you are
   if (mv.fl.includes('k')) x *= 1 - 0.15 * C.frail;
-  return {x: x * se.x, notes: se.notes};
+  return {x: x * se.x, notes: se.notes, xt: se.xt, xd: se.xd, drop: se.drop};
 }
 
 function ctx() {
@@ -271,8 +299,34 @@ function ctx() {
   // Weather from the ability or passive; Protosynthesis raises the highest stat in sun
   const wxAb = [...A].find(a => WEATHER_AB[a]) || '', nat = {at, df, sa, sd, sp};
   const proto = Object.keys(nat).reduce((a, b) => nat[b] > nat[a] ? b : a);
-  return {m, A, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df, nature, natDef, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a)),
+  const abSt = abilityStages(m, A, proto, T, R, W);
+  return {m, A, abSt, at, sa, frail, sp, T, w: T / (T + 1), spd, spv, df, nature, natDef, top: Math.max(at, sa), mold: [...A].some(a => MOLD.has(a)),
     types: m ? m.t : [], hb, orb, chip, tera: ORDER.includes(S.tera) ? S.tera : '', wx: wxAb ? WEATHER_AB[wxAb] : '', wxAb, wxU: wxAb === 'Mega Sol' ? 1 : Math.min(1, 5 / T), proto};
+}
+
+// Expected stat stages from your abilities over the attacks a boost gets (T). PokeRogue keeps stages across wild
+// battles, so a KO's +1 (Moxie) or a turn's (Speed Boost) builds up: the k-th attack has k − 1 turns, and KOs at
+// about one per 1.5 attacks against wild Pokémon, one per 1.2 in a trainer fight, none against a single boss
+// (it has several health bars), so they average (T − 1) / 2 of those. Speed Boost skips the turn you're sent in,
+// which is already the first. Entry abilities fire each time you're sent out, which is when stages reset.
+function abilityStages(m, A, proto, T, R, W) {
+  const st = {a: 0, s: 0, d: 0, f: 0, e: 0}, half = Math.max(0, T - 1) / 2;
+  const ko = S.pool === 'one' ? 0 : S.pool === 'tough' ? 1 / 1.2 : 1 / 1.5;
+  const PROTO = {at: 'a', sa: 's', df: 'd', sd: 'f', sp: 'e'};
+  for (const a of A) {
+    let k = KO_AB[a];
+    if (k === '*') k = PROTO[proto];
+    if (k === '?') k = m && /Shadow/.test(m.n) ? 's' : 'a';
+    if (k) st[k] += ko * half;
+    if (ENTRY_AB[a]) st[ENTRY_AB[a]] += 1;
+  }
+  if (A.has('Speed Boost')) st.e += half;
+  // Download: +1 Attack if the target's Defense is lower than its Sp. Def, else +1 Sp. Atk
+  if (A.has('Download')) {
+    const p = R.reduce((t, r) => t + r.w * (r.m.df == null ? 0.5 : r.m.df < r.m.sd ? 1 : 0), 0) / W;
+    st.a += p; st.s += 1 - p;
+  }
+  return st;
 }
 
 // The orb held: the one picked, or Auto's (ORB_AB), and none when your type or ability blocks its status
@@ -304,6 +358,8 @@ const stabOf = (type, C) => Math.min(2.25, (S.stab.includes(type) || protean(C) 
 
 // Move as the attacker actually uses it: final type, STAB, and a power index (1 = neutral 80-power hit).
 function eff(mv, C) {
+  // Long Reach: your moves don't make contact
+  if (C.A.has('Long Reach') && mv.fl.includes('c')) mv = {...mv, fl: mv.fl.replace('c', '')};
   // Wide Lens adds 5 points per lens to the move's base accuracy (max 3 lenses); Hustle multiplies after.
   let type = mv.type, pm = 1, acc = Math.min(100, mv.acc + 5 * (+S.lens || 0));
   const mvType = mv.type;
@@ -330,6 +386,8 @@ function eff(mv, C) {
   if (C.A.has('Sword of Ruin') && (mv.cat === 0 || mv.fl.includes('Y'))) pm *= 4 / 3;
   if (C.A.has('Beads of Ruin') && mv.cat === 1 && !mv.fl.includes('Y')) pm *= 4 / 3;
   if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
+  if (C.A.has('Compound Eyes')) acc *= 1.3;
+  if (C.A.has('Victory Star')) acc *= 1.1;
   acc = C.A.has('No Guard') ? 100 : Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
   // Tera Blast never gets the Tera STAB: that comes with any Tera type, so it isn't what Tera Blast's type adds
@@ -348,14 +406,21 @@ function eff(mv, C) {
   let pri = mv.pri || 0, pw = pri > 0 ? 1 : 0;
   if (C.A.has('Triage') && mv.drain) { pri += 3; pw = 1; }
   if (C.A.has('Gale Wings') && type === 'Flying' && pri <= 0) { pri += 1; pw = 0.5; }
+  // Quick Draw: 30% of the time you move first among moves of your priority (not priority itself)
+  if (C.A.has('Quick Draw') && pri === 0 && mv.cat !== 2) pw = 0.3;
   const st = (mv.sts || []).filter(() => !(mv.mch > 0 && C.A.has('Sheer Force')))
     .map(([kinds, c]) => [kinds, Math.min(1, c / 100 * (mv.mch > 0 && C.A.has('Serene Grace') ? 2 : 1))]);
+  // Toxic Chain, Poison Touch (contact moves), Stench (moves that don't already flinch): Sheer Force doesn't stop these
+  for (const a of C.A) {
+    const hs = HIT_STATUS_AB[a];
+    if (hs && mv.cat !== 2 && (!hs[2] || mv.fl.includes('c')) && !(a === 'Stench' && st.some(([k]) => k.includes('flinch')))) st.push([hs[0], hs[1]]);
+  }
   const se = sideEffects(mv, C);
   // A miss wastes the turn and gives the target a free hit, so it costs more than the damage it skips:
   // on top of expected hits, the chance the first hit lands counts again at power 0.5 (70% -> 0.59 overall).
   const sl = C.A.has('Skill Link'), hf = hitFactor(mv, acc / 100, sl) * Math.min(1, acc / 100) ** 0.5;
   // ng: gain against a target with No Guard, which makes every move hit it too
-  return {...mv, raw: mv.raw || mv, type, mvType, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, hf, ng: hf > 0 ? hitFactor(mv, 1, sl) / hf : 1,
+  return {...mv, raw: mv.raw || mv, type, mvType, stab, pacc: acc, pc, crit, pri, pw, st, fx: se.notes, hf, xt: se.xt, xd: se.xd, drop: se.drop, ng: hf > 0 ? hitFactor(mv, 1, sl) / hf : 1,
     k: mv.power / 80 * pm * crit * hf * stat * se.x};
 }
 
@@ -419,8 +484,13 @@ function mult(e, r, C) {
     if (e.fl.includes('A') && d === 'Flying') x = 1;
     if (e.fl.includes('P')) x *= CH[d].Flying;
     if (d === 'Ghost' && (e.type === 'Normal' || e.type === 'Fighting') && (C.A.has('Scrappy') || C.A.has("Mind's Eye"))) x = 1;
+    // Delta Stream's strong winds: nothing is super effective on the Flying type
+    if (d === 'Flying' && x > 1 && abs.includes('Delta Stream')) x = 1;
     te *= x;
   }
+  // The target's heavy rain / harsh sun (Mold Breaker doesn't get past weather): Fire / Water moves fail, the other ×1.5
+  if (abs.includes('Primordial Sea')) { if (e.type === 'Fire') return 0; if (e.type === 'Water') te *= 1.5; }
+  if (abs.includes('Desolate Land')) { if (e.type === 'Water') return 0; if (e.type === 'Fire') te *= 1.5; }
   let x = te * e.stab;
   if (C.A.has('Tinted Lens') && te > 0 && te < 1) x *= 2;
   if (e.fl.includes('o') && te >= 2) x *= 4 / 3;
@@ -454,6 +524,11 @@ function extra(e, r, C) {
   if (e.crit && (abs.includes('Battle Armor') || abs.includes('Shell Armor'))) x /= e.crit;
   const pf0 = pFirst(C.sp, r.m.sp ?? MED_SP), pf = e.pri < 0 ? 0 : (e.pw || 0) + (1 - (e.pw || 0)) * pf0;
   if (e.fl.includes('J')) x *= 1 + pf;
+  if (e.name === 'Payback') x *= 2 - pf;
+  if (VARPOW[e.name]) x *= varPower(e, r.m, C) / e.power;
+  // Multiscale / Shadow Shield halve hits at full HP: about 60% of the hits you open with; a multi-hit move
+  // takes the halving on its first hit only
+  if (abs.includes('Multiscale') || abs.includes('Shadow Shield')) x *= 1 - 0.3 / Math.max(1, e.hits);
   // Avalanche / Revenge move last, and double when the target attacked you, which it usually does
   if (e.fl.includes('V')) x *= 1.75;
   // Analytic: ×1.3 when you move last (priority aside, by Speed against this target)
@@ -465,6 +540,24 @@ function extra(e, r, C) {
   if (e.pri < 0) x *= 1 - 0.3 * pf0 * C.frail;
   // Leech Seed (Sappy Seed): ⅛ of the target's HP a turn, to you. Grass is immune, Magic Guard
   // blocks it, Liquid Ooze turns the healing into damage.
+  // Contact punished: Rough Skin / Iron Barbs cost 1/8 of your HP a hit (counted like recoil); Flame Body and the
+  // like a 30% chance of a status, unless you're immune or already have one (an orb's)
+  if (e.fl.includes('c')) {
+    for (const a of abs) {
+      if (CONTACT_HP.has(a) && !C.A.has('Magic Guard')) x *= Math.max(0.3, 1 - 1.2 * 0.125 * Math.min(5, e.hits === 3.1 ? (C.A.has('Skill Link') ? 5 : 3.1) : e.hits));
+      const cs = CONTACT_STATUS[a];
+      if (cs && !C.orb && ![...C.A].some(b => ORB_AB[b])) {
+        const cost = cs.reduce((t, k) => t + (C.types.some(ty => (TYPE_SAFE[k] || []).includes(ty)) || [...C.A].some(b => (AB_SAFE[b] || []).includes(k))
+          || (a === 'Effect Spore' && C.types.includes('Grass')) ? 0 : k === 'brn' && e.cat === 0 ? 0.25 : STATUS_COST[k]), 0) / cs.length;
+        x *= 1 - 0.3 * cost;
+      }
+    }
+  }
+  // Stat drops on the target: blocked by Clear Body and the like (Big Pecks: Defense), and Defiant / Competitive
+  // answer them with +2 Attack / Sp. Atk
+  if (e.xt !== 1 && abs.some(a => DROP_BLOCK.has(a))) x /= e.xt;
+  else if (e.xd !== 1 && abs.includes('Big Pecks')) x /= e.xd;
+  if (e.drop && abs.some(a => DROP_PUNISH.has(a))) x *= 1 - 0.15 * e.drop;
   if (e.fl.includes('L') && !r.m.t.includes('Grass') && !abs.includes('Magic Guard'))
     x *= abs.includes('Liquid Ooze') ? (C.A.has('Magic Guard') ? 1.2 : 0.96) : 1.4;
   if (e.drain) {
@@ -481,6 +574,26 @@ function extra(e, r, C) {
     x *= 1 + c * v / kinds.length;
   }
   return x;
+}
+
+// Power of a move whose power varies, against target t (Technician counted on the result: eff gave the nominal
+// power its ×1.5). Speeds and weights are level-100 stats; IVs blur speeds, so speed-based power is averaged over
+// the target ±10%. Type combos have neither, and keep the nominal power.
+function varPower(e, t, C) {
+  const tech = p => p * (C.A.has('Technician') && p <= 60 ? 1.5 : 1) / (C.A.has('Technician') && e.power <= 60 ? 1.5 : 1);
+  const spStat = b => 2 * b + 20, blur = g => (g(0.9) + g(1) + g(1.1)) / 3;
+  const n = e.name, me = C.m;
+  if ((n === 'Gyro Ball' || n === 'Electro Ball') && t.sp != null && me) {
+    const ratio = spStat(t.sp) / spStat(C.sp);
+    if (n === 'Gyro Ball') return blur(k => tech(Math.min(150, Math.floor(25 * ratio * k + 1))));
+    return blur(k => { const q = ratio * k; return tech(q <= 0.25 ? 150 : q <= 1 / 3 ? 120 : q <= 0.5 ? 80 : q <= 1 ? 60 : 40); });
+  }
+  if ((n === 'Low Kick' || n === 'Grass Knot') && t.wt) return tech(20 * (1 + [10, 25, 50, 100, 200].filter(w => t.wt >= w).length));
+  if ((n === 'Heavy Slam' || n === 'Heat Crash') && t.wt && me && me.wt) {
+    const rel = t.wt / me.wt * 100;
+    return tech(rel < 20.01 ? 120 : rel < 25.01 ? 100 : rel < 33.35 ? 80 : rel < 50.01 ? 60 : 40);
+  }
+  return tech(e.power);
 }
 
 // Against one target, the defense each move hits, relative to the target's average defense.
@@ -758,11 +871,16 @@ function grpHtml(list, max) {
     return `<div class="grp"><div class="tt">${G.types.map(t => tag(t)).join('')}<span style="margin-left:4px">${c}</span></div><p>${esc(nm.slice(0, 8).join(', '))}${nm.length > 8 ? ` and ${nm.length - 8} more` : ''}</p></div>`;
   }).join('') + (list.length > max ? `<p class="note">…and ${list.length - max} more type combos.</p>` : '');
 }
+// Your abilities' stat stages, as counted (expected over a boost's attacks)
+const abStNote = C => {
+  const parts = Object.entries(C.abSt).filter(([, v]) => v >= 0.05).map(([k, v]) => `+${+v.toFixed(1)} ${STAT_NAME[k]}`);
+  return parts.length ? ` · Abilities: ${parts.join(', ')} on average` : '';
+};
 const mvTag = m => tag(m.shown || m.type, m.name);
 
 function renderControls(C, R) {
   $('mon').value = S.mon || '';
-  $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa} · Speed ${C.m.sp}${C.m.p ? ' · Passive: ' + C.m.p : ''}${C.wx ? ` · ${C.wxAb} sets ${WEATHER_NAME[C.wx]} (counted on ${Math.round(C.wxU * 100)}% of attacks)` : ''}`
+  $('monnote').textContent = C.m ? `${C.m.t.join(' / ')} · Atk ${C.m.at} · Sp. Atk ${C.m.sa} · Speed ${C.m.sp}${C.m.p ? ' · Passive: ' + C.m.p : ''}${C.wx ? ` · ${C.wxAb} sets ${WEATHER_NAME[C.wx]} (counted on ${Math.round(C.wxU * 100)}% of attacks)` : ''}${abStNote(C)}`
     : S.mode === 'learn' ? 'Pick a Pokémon to see the moves it can learn.' : '';
   for (const el of document.querySelectorAll('#src .chip')) el.setAttribute('aria-pressed', S.src.includes(el.dataset.t));
   const abl = C.m ? [...new Set(C.m.a.filter(Boolean))] : ATK_ABILITIES;
@@ -882,7 +1000,7 @@ function render() {
       ${alts.length ? `<h3>Other boosting moves</h3><p class="note" style="margin:0">${alts.map(a => `${esc(a.c.name)} ${fmt(a.g)} <span>(${esc(moveInfo(a.c))})</span>`).join('<br>')}</p>` : ''}`;
   }
   else if (s.c.cat === 2) {
-    const fx = setupFx([s.c], C, C.wx), boosts = [['a', 'physical'], ['s', 'special'], ['d', 'Body Press']].filter(([k]) => fx.st[k]).map(([k, w]) => `×${+atkV(fx.st[k]).toFixed(2)} on ${w} hits`);
+    const fx = setupFx([s.c], {...C, abSt: {a: 0, s: 0, d: 0, f: 0, e: 0}}, C.wx), boosts = [['a', 'physical'], ['s', 'special'], ['d', 'Body Press']].filter(([k]) => fx.st[k]).map(([k, w]) => `×${+atkV(fx.st[k]).toFixed(2)} on ${w} hits`);
     const alts = R.singles.filter(x => isBoost(x.c) && x.c.key !== s.c.key).sort((a, b) => b.g - a.g).slice(0, 6);
     det.innerHTML = `<h2>${mvTag(s.c)} adds</h2><p class="note" style="margin:4px 0 0">${esc(moveInfo(s.c))}</p>
       <div class="big"><div><b class="g">${fmt(s.g)}</b>average damage</div></div>

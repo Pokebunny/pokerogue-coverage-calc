@@ -54,8 +54,16 @@ its power.
   special hits, as the target's Defense or Sp. Def drops), Neuroforce (×1.25
   on super-effective hits), Parental Bond (×1.25: a second hit at a quarter
   power, on single-hit moves that don't charge), Analytic (×1.3 by your chance
-  of moving last against each target) and so on on yours. Your passive can be
-  added.
+  of moving last against each target), Blaze, Torrent, Overgrow and Swarm
+  (×1.075 to their type: ×1.5 on the 15% or so of attacks made at a third of
+  your HP or less) and so on on yours. Your passive can be added.
+- **The target's weather**: against Primal Kyogre's heavy rain your Fire moves
+  fail and Water ones get ×1.5, against Primal Groudon's harsh sun the
+  reverse, and Mega Rayquaza's strong winds leave nothing super effective on
+  its Flying type. Mold Breaker doesn't get past weather.
+- **Multiscale and Shadow Shield** halve hits at full HP, counted on about 60%
+  of the hits you open with (×0.7). A multi-hit move takes the halving on its
+  first hit only (×0.9 for 2–5 hits).
 
 ### Accuracy
 
@@ -69,6 +77,7 @@ more than its share of damage: a move keeps **accuracy^1.5** of its power.
 
 - Moves that roll accuracy on every hit (Triple Axel) count their expected hits.
 - Each Wide Lens adds 5 points of accuracy, up to 100.
+- Compound Eyes multiplies accuracy by 1.3, Victory Star by 1.1.
 - No Guard on either side makes every move hit.
 
 ### Critical hits
@@ -112,7 +121,17 @@ One-hit-KO moves are left out: bosses and higher-level targets are immune.
 | Judgment, Multi-Attack | The type of Arceus's or Silvally's form (Normal for anyone else) |
 | Ivy Cudgel, Raging Bull | The mask's or breed's type on Ogerpon and Paldean Tauros |
 | Steel Beam, Mind Blown | Cost half your max HP, counted like recoil (free with Magic Guard) |
-| Stored Power, Power Trip | 20 power, plus 20 for each positive stage your set's boosting move gives (Calm Mind: 60, Quiver Dance: 80), on the boosted attacks |
+| Stored Power, Power Trip | 20 power, plus 20 for each positive stage your set's boosting move and abilities give (Calm Mind: 60, Quiver Dance: 80), on the boosted attacks |
+| Payback | Doubled by the target's chance of moving first |
+| Gyro Ball | 25 × the target's Speed ÷ yours, up to 150, against each target |
+| Electro Ball | 40 to 150 by how much faster you are than each target |
+| Low Kick, Grass Knot | 20 to 120 by each target's weight |
+| Heavy Slam, Heat Crash | 40 to 120 by how many times heavier you are than each target |
+| Crush Grip, Wring Out, Hard Press | 85% of their full-HP power (102, 102, 85), as later hits find the target lower |
+
+Speeds for Gyro Ball and Electro Ball are level-100 stats with your nature,
+averaged over the target ±10% for IVs; Type combos have no Speed or weight,
+so those moves keep 60 power there.
 
 ## Tera
 
@@ -173,6 +192,8 @@ IVs and natures blur it, so a gap of about 8 points is 3:1.
   bulky Pokémon.
 - Triage and Gale Wings (at full HP) give priority; Queenly Majesty, Dazzling
   and Armor Tail block it.
+- Quick Draw lets you move first 30% of the time with moves of no priority,
+  priced like priority used 30% of the time.
 
 ## Side effects
 
@@ -181,9 +202,14 @@ IVs and natures blur it, so a gap of about 8 points is 3:1.
 | Recoil | Costs 1.2× its share of the damage (Brave Bird ×0.6, Head Smash ×0.4); not with Rock Head or Magic Guard |
 | Lock-in then confusion | ×0.6 (×0.8 with Own Tempo) |
 | Crash on a miss | ×0.85 |
+| Contact with Rough Skin or Iron Barbs | Costs 1/8 of your HP a hit, counted like recoil (×0.85; multi-hit moves pay on each hit). Not with Magic Guard |
+| Contact with Flame Body, Static, Poison Point, Effect Spore | A 30% chance of a status: burn costs physical moves 25%, others 6%; paralysis 12%, poison 6%, sleep 15%. Not if you're immune, already statused by an orb, or gain from it (Guts and the like) |
 | Draining | +0.6 × the share healed (Drain Punch, Giga Drain ×1.3, Draining Kiss ×1.45); costs like recoil against Liquid Ooze |
 | Sappy Seed's Leech Seed | ×1.4 (not on Grass types or Magic Guard) |
 | Stealth Rock, Spikes (Stone Axe, Ceaseless Edge) | The chip helps every move against later targets: up for about half of wild targets or most of a trainer's team |
+
+Long Reach makes your moves non-contact, which avoids the contact costs (and
+Fluffy's halving, and Tough Claws' boost).
 
 **Secondary effects** are small boosts, weighted by their chance, and skipped on
 targets immune by type or ability:
@@ -195,8 +221,11 @@ targets immune by type or ability:
 | Poison, confusion | 0.12 |
 | Flinch | 0.25 × your chance of moving first |
 
-Serene Grace doubles chances. Sheer Force removes them, which in PokeRogue
-includes effects listed at 100% (Torch Song's boost, the hazards).
+Toxic Chain adds a 30% chance of bad poison to every hit, Poison Touch 30%
+poison to contact moves, and Stench 10% flinch to moves that don't flinch
+already. Serene Grace doubles a move's own chances, and Sheer Force removes
+them, which in PokeRogue includes effects listed at 100% (Torch Song's boost,
+the hazards). Neither touches these abilities' chances.
 
 Recoil, lock-in, crashes, stat changes, hazards, draining, statuses, priority
 and double-battle targeting can be switched off under More options. Crits,
@@ -212,8 +241,32 @@ Valued the same way for attacks and for boosting moves.
 | Defense, Sp. Def | +1 ×1.11, +2 ×1.19, −1 ×0.9 |
 | Speed | What it does to your chance of moving first, priced like priority |
 
-Contrary flips your own changes and Simple doubles them. Abilities that block
-stat drops on the target aren't counted.
+Contrary flips your own changes and Simple doubles them. Clear Body, White
+Smoke, Full Metal Body and Mirror Armor on the target block your drops to it
+(Big Pecks only Defense drops), and Defiant and Competitive answer them with
++2 Attack or Sp. Atk: ×(1 − 0.15 × the chance of a drop).
+
+### Boosts from abilities
+
+Some abilities raise your stats for free. Since stat changes carry across
+wild battles (below), these build up, and are counted at their average over
+the attacks a boost gets (T, below):
+
+| Ability | Stages |
+|---|---|
+| Moxie, Chilling Neigh, As One (Ice Rider) | +1 Attack per KO |
+| Grim Neigh, Soul-Heart, As One (Shadow Rider) | +1 Sp. Atk per KO (Soul-Heart: any Pokémon fainting) |
+| Beast Boost | +1 to your highest stat per KO |
+| Speed Boost | +1 Speed each turn after the one you're sent in |
+| Intrepid Sword, Dauntless Shield | +1 Attack / Defense whenever you're sent out, which is when stages reset |
+| Download | +1 Attack against targets with lower Defense than Sp. Def, else +1 Sp. Atk: split by the pool's share |
+
+The k-th attack in a window has had k − 1 turns, and KOs come about one per
+1.5 attacks against wild Pokémon, one per 1.2 in a trainer fight, and never
+against a single boss (it has several health bars), so a KO ability averages
+(KO rate) × (T − 1) / 2 stages: about +0.8 wild, +1.5 in tough fights. The
+counted stages are shown beside your Pokémon. A boosting move adds to them,
+and gains less from the start it gets (each stage past +1 counts less).
 
 ### How long a boost lasts
 
@@ -369,7 +422,9 @@ its best are listed under it as close, for rows that add at least 1%.
 
 ## Not modelled
 
-Tera's effect on your defenses, Stellar Tera, terrain, held items other than
+Tera's effect on your defenses, Stellar Tera, terrain (Electric, Psychic,
+Grassy and Misty Surge, Hadron Engine and Quark Drive), held items other than
 Wide Lens, crit items and status orbs, weather you don't set yourself (biome weather), what
-weather does to the damage you take, and moves whose power or type depends on
-the situation (those with a nominal power are marked "varies").
+weather does to the damage you take, stat changes' effect on Gyro Ball and Electro Ball, Stakeout, Supreme
+Overlord, Sturdy and Tera Shell, and moves whose power or type depends on the
+situation (those with a nominal power are marked "varies").

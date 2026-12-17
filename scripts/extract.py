@@ -102,8 +102,10 @@ for dm in re.finditer(r'\n    case PokemonType\.(\w+):\s*\n\s*switch', body):
             pending = []
 
 # ---- moves ------------------------------------------------------------------
+# Power shown for moves whose power varies; the planner works out most per target (Crush Grip, Wring Out and Hard Press:
+# their full-HP power × 0.85, as later hits find the target lower)
 NOMINAL = {'LOW_KICK': 60, 'GRASS_KNOT': 60, 'HEAVY_SLAM': 60, 'HEAT_CRASH': 60, 'GYRO_BALL': 60,
-           'ELECTRO_BALL': 60, 'RETURN': 102, 'CRUSH_GRIP': 60, 'WRING_OUT': 60, 'HARD_PRESS': 60,
+           'ELECTRO_BALL': 60, 'RETURN': 102, 'CRUSH_GRIP': 100, 'WRING_OUT': 100, 'HARD_PRESS': 85,
            'MAGNITUDE': 70, 'PUNISHMENT': 60}
 # work only under conditions a coverage slot can't count on, or change type unpredictably
 SKIP = {'FAKE_OUT', 'FIRST_IMPRESSION', 'DREAM_EATER', 'BELCH', 'LAST_RESORT', 'SYNCHRONOISE', 'SPIT_UP',
@@ -326,7 +328,8 @@ def form_attrs(txt):
                                      enum_val(field(txt, 'type2'), 'PokemonType')) if t in TYPE_IDX],
         abilities=[ability_name(enum_val(field(txt, k), 'AbilityId')) for k in ('ability1', 'ability2', 'abilityHidden')],
         atk=int(field(txt, 'baseAtk')), spa=int(field(txt, 'baseSpatk')), df=int(field(txt, 'baseDef')),
-        spd=int(field(txt, 'baseSpd')), hp=int(field(txt, 'baseHp')), sdf=int(field(txt, 'baseSpdef')))
+        spd=int(field(txt, 'baseSpd')), hp=int(field(txt, 'baseHp')), sdf=int(field(txt, 'baseSpdef')),
+        wt=float(field(txt, 'weight') or 0))
 
 
 SRC_ORDER = {'L': 0, 'T': 1, 'E': 2, 'R': 3}
@@ -380,7 +383,7 @@ for sid, d in species.items():
         label = sname if not fname or fk == '' or fname.lower() == 'normal' else f'{sname} ({fname})'
         mons.append(dict(
             n=label, id=sid, t=attrs['types'], a=attrs['abilities'], p=passive, at=attrs['atk'], sa=attrs['spa'], df=attrs['df'], sp=attrs['spd'], hp=attrs['hp'], sd=attrs['sdf'],
-            fe=0 if d['evos'] else 1,
+            wt=attrs['wt'] or base['wt'], fe=0 if d['evos'] else 1,
             l=[[move_index[m], s + (str(lv) if lv else '')] for m, (s, lv) in sorted(learn.items(), key=lambda x: move_index[x[0]])]))
 
 # Regional forms share their English name with the original; label any leftover clash by its id.
