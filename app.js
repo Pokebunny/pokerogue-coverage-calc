@@ -779,16 +779,23 @@ const catOK = m => m.cat === 2 || S.cat === 'auto' || (S.cat === 'phys' ? m.cat 
 // Entry hazards. In PokeRogue they stay up on the enemy side across wild battles until a trainer
 // battle or a new biome, so later targets arrive chipped and every move gains. Uptime is an estimate:
 // about half of wild targets, most of a trainer's team.
+// Spikes stack: each hit of Ceaseless Edge adds a layer, up to 3 (1/8, 1/6, 1/4 of HP on entry), and the layers
+// last as long as the hazard. Used on each target before them, the targets after the first would meet about 2.1
+// layers in a wild biome stretch (4.4 battles) and 2.3 in a trainer's team; it isn't always used, so they're
+// counted as meeting 1.6 and 2. Stealth Rock has one layer.
+const SPIKES_CHIP = [0, 1 / 8, 1 / 6, 1 / 4];
+const spikesChip = L => { const i = Math.min(2, Math.floor(L)); return SPIKES_CHIP[i] + (SPIKES_CHIP[i + 1] - SPIKES_CHIP[i]) * (L - i); };
+const spikesLayers = () => trainerLike() ? 2 : 1.6;
 function hazardOf(mv, C) {
   if (S.draw !== 'on' || (C.A.has('Sheer Force') && mv.mch > 0)) return '';
   return mv.fl.includes('S') ? 'S' : mv.fl.includes('T') ? 'T' : '';
 }
 function hazardTable(R) {
-  const u = trainerLike() ? 0.8 : 0.5;
+  const u = trainerLike() ? 0.8 : 0.5, sp = spikesChip(spikesLayers());
   const chip = (r, h) => {
     if (r.abs.includes('Magic Guard')) return 0;
     if (h === 'S') return Math.min(0.5, 0.125 * r.m.t.reduce((p, d) => p * CH[d].Rock, 1));
-    return r.m.t.includes('Flying') || r.abs.includes('Levitate') ? 0 : 0.125;
+    return r.m.t.includes('Flying') || r.abs.includes('Levitate') ? 0 : sp;
   };
   const t = h => Float64Array.from(R, r => (1 / (1 - chip(r, h))) ** u);
   return {S: t('S'), T: t('T')};

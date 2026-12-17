@@ -231,7 +231,7 @@ IVs and natures blur it, so a gap of about 8 points is 3:1.
 | Contact with Flame Body, Static, Poison Point, Effect Spore | A 30% chance of a status: burn costs physical moves 25%, others 6%; paralysis 12%, poison 6%, sleep 15%. Not if you're immune, already statused by an orb, or gain from it (Guts and the like) |
 | Draining | +0.6 × the share healed (Drain Punch, Giga Drain ×1.3, Draining Kiss ×1.45); costs like recoil against Liquid Ooze |
 | Sappy Seed's Leech Seed | ×1.4 (not on Grass types or Magic Guard) |
-| Stealth Rock, Spikes (Stone Axe, Ceaseless Edge) | The chip helps every move against later targets: up for about half of wild targets or most of a trainer's team |
+| Stealth Rock, Spikes (Stone Axe, Ceaseless Edge) | The chip helps every move against later targets: up for about half of wild targets or most of a trainer's team. Hazards last until a trainer battle or new biome, and each Ceaseless Edge hit adds a layer of Spikes, up to 3 (1/8, 1/6, 1/4 of HP), so targets are counted as meeting 1.6 layers in the wild and 2 in a trainer's team. Stealth Rock has one layer |
 
 Long Reach makes your moves non-contact, which avoids the contact costs (and
 Fluffy's halving, and Tough Claws' boost).
