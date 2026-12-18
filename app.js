@@ -386,8 +386,9 @@ const stabOf = (type, C) => Math.min(2.25, (S.stab.includes(type) || protean(C) 
 function eff(mv, C) {
   // Long Reach: your moves don't make contact
   if (C.A.has('Long Reach') && mv.fl.includes('c')) mv = {...mv, fl: mv.fl.replace('c', '')};
-  // Wide Lens adds 5 points per lens to the move's base accuracy (max 3 lenses); Hustle multiplies after.
-  let type = mv.type, pm = 1, acc = Math.min(100, mv.acc + 5 * (+S.lens || 0));
+  // Wide Lens adds 5 points per lens to the move's base accuracy (max 3 lenses), uncapped; Hustle and Compound Eyes
+  // multiply after, and only the final chance is capped at 100 (so lenses past 100 still offset Hustle).
+  let type = mv.type, pm = 1, acc = mv.acc + 5 * (+S.lens || 0);
   const mvType = mv.type;
   if (C.tera && mv.name === 'Tera Blast') type = C.tera;
   if (C.m && FORM_MOVE[mv.name] && FORM_MOVE[mv.name].test(C.m.n)) type = C.types[/^(Arceus|Silvally)/.test(C.m.n) ? 0 : C.types.length - 1];
@@ -414,7 +415,8 @@ function eff(mv, C) {
   if (C.A.has('Hustle') && mv.cat === 0) acc *= 0.8;
   if (C.A.has('Compound Eyes')) acc *= 1.3;
   if (C.A.has('Victory Star')) acc *= 1.1;
-  acc = C.A.has('No Guard') ? 100 : Math.min(100, acc);
+  // Moves that never miss (Aerial Ace, Swift…) skip the accuracy check, so Hustle and the rest don't touch them
+  acc = C.A.has('No Guard') || mv.fl.includes('a') ? 100 : Math.min(100, acc);
   const stat = (mv.fl.includes('D') ? C.df : mv.fl.includes('X') ? C.top : mv.cat === 0 ? C.at : C.sa) / C.top;
   // Tera Blast never gets the Tera STAB: that comes with any Tera type, so it isn't what Tera Blast's type adds
   const stab = stabOf(type, mv.name === 'Tera Blast' ? {...C, tera: ''} : C);

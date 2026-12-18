@@ -76,9 +76,13 @@ more than its share of damage: a move keeps **accuracy^1.5** of its power.
 | Focus Blast | 70% | 59% |
 
 - Moves that roll accuracy on every hit (Triple Axel) count their expected hits.
-- Each Wide Lens adds 5 points of accuracy, up to 100.
-- Compound Eyes multiplies accuracy by 1.3, Victory Star by 1.1.
-- No Guard on either side makes every move hit.
+- Each Wide Lens adds 5 points to the move's accuracy, before anything
+  multiplies it. Only the final chance is capped at 100, so with Hustle a
+  100% move and 3 lenses hits 115 × 0.8 = 92% of the time.
+- Compound Eyes multiplies accuracy by 1.3, Victory Star by 1.1, Hustle
+  (physical moves) by 0.8.
+- No Guard on either side makes every move hit, and moves that never miss
+  (Aerial Ace, Swift, Aura Sphere…) skip all of these.
 
 ### Critical hits
 
